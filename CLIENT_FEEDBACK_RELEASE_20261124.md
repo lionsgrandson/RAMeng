@@ -166,4 +166,12 @@ Rollback is additive: preserve the new database and outbox, stop/disable pending
 
 ## Post-cutover record
 
-Pending production deployment and final Udi-profile smoke check at report creation. This section is updated after the observed result.
+Production was switched on 24 November at 17:53 Israel time. Final Worker version: `78faed8a-dfdf-408a-b042-26c58effc953`; frontend version `58e07609e082`. Public config, full workspace equality, authenticated integration status, inbox, sent mail and the empty explicit delivery queue all passed against the deployed URL at 18:00 Israel time.
+
+Udi's Chrome profile was left signed into his restored identity in the new project. The session was installed into the CRM's normal new-project Auth storage for the smoke check; passwords were not entered or changed. The browser displayed seven projects, 19 total tasks (11 open), 45 professions, 20 inbox rows and 20 sent rows. The blank new-task dialog showed separate internal/external controls, deadline time and internal-only save text, then was cancelled without creating a record. Release proof is in `artifacts/feedback/production-task-form.jpg`.
+
+A final review removed the old frontend automatic notification-dispatch call as well as the migration's queue suppression. The new browser regression confirms saving an internal assignee does not invoke it. The eight feedback scenarios passed again; unit tests remained 222/222 and the final type check/build passed. The existing 93-scenario full run passed before this three-line dispatch removal; the focused feedback suite was rerun after it.
+
+The browser also exposed a Drive refresh warning on an old recovered report whose source storage could not be refreshed. This is an outstanding recovery limitation, not a verified successful report sync. Six unavailable original report photos and the missing original contact spreadsheet remain the concrete data dependencies. No external email/share test was performed.
+
+Private JSON/SQL recovery artifacts and credential/session files are protected using `scripts/protect-recovery-artifacts.ps1`, with on-disk DPAPI round-trip verification before removing the task-created plaintext copy. To reuse recovery scripts, decrypt the necessary `.dpapi` artifact under the same Windows account into the same private path first; never decrypt into the checkout. Prior source backups outside this task's recovery directory are untouched.
