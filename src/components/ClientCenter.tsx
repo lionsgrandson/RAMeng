@@ -1,4 +1,4 @@
-import { jerusalemInstant } from '../lib/taskTime'
+import { jerusalemInstant, taskDeadlineFields } from '../lib/taskTime'
 import { taskColumnChoices } from '../lib/taskProfession'
 import ContactTable from './ContactTable'
 import { contactOptions, normalizeWorkspaceCategories } from '../lib/contactCategories'
@@ -9,6 +9,8 @@ import type { AreaPermissions } from '../lib/permissions'
 import { Chip, EmptyState, Field, Modal, StoredFileLink, confirmDelete, dateLabel, dateTimeLabel, money, nowIso, uid } from './common'
 import { ContactTags, ContactFields, contactFields, contactFormDetails } from './ContactFields'
 import AddressAutocomplete from './AddressAutocomplete'
+import BusinessRecordPicker from './BusinessRecordPicker'
+import ProfessionPicker from './ProfessionPicker'
 
 import DeleteButton from './RecordDelete'
 import { deleteContact } from '../lib/records'
@@ -51,6 +53,12 @@ const CLIENT_TASK_COLORS = [
   { id: 'gray', label: 'אפור', hex: '#7d8780' },
 ] as const
 const clientTaskColor = (id?: string) => CLIENT_TASK_COLORS.find((item) => item.id === (id || '')) || CLIENT_TASK_COLORS[0]
+
+function ClientTaskAssociation({workspace,setWorkspace,task,contactId,canCreateContact,canCreateProfession,disabled=false}:{workspace:Workspace;setWorkspace:Dispatch<SetStateAction<Workspace>>;task?:Task;contactId?:string;canCreateContact:boolean;canCreateProfession:boolean;disabled?:boolean}) {
+  const [externalId,setExternalId]=useState(task?.externalContactId || contactId || '')
+  const [professionId,setProfessionId]=useState(task?.professionId || '')
+  return <><BusinessRecordPicker kind="contact" name="externalContactId" label="איש קשר חיצוני — שיוך פנימי" workspace={workspace} setWorkspace={setWorkspace} value={externalId} onChange={setExternalId} projectId={task?.projectId} canCreate={canCreateContact} disabled={disabled} /><ProfessionPicker name="professionId" workspace={workspace} setWorkspace={setWorkspace} value={professionId} onChange={setProfessionId} projectId={task?.projectId} canCreate={canCreateProfession} disabled={disabled} /></>
+}
 
 export default function ClientsCenter(props: Props) {
   if (!props.selectedClientId) return <ClientDirectory {...props} />
@@ -257,6 +265,8 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       title: String(data.get('title') || ''),
       description: String(data.get('description') || ''),
       assigneeId: String(data.get('assigneeId') || '') || undefined,
+      externalContactId: String(data.get('externalContactId') || '') || undefined,
+      professionId: String(data.get('professionId') || '') || undefined,
       status: String(data.get('status') || workspace.taskStatuses[0] || 'טרם התחיל'),
       priority: String(data.get('priority') || 'רגילה') as Task['priority'],
       startDate: String(data.get('startDate') || '') || undefined,
@@ -268,6 +278,7 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       order: workspace.tasks.length + 1,
       createdAt: nowIso(),
     }
+    try { Object.assign(task,taskDeadlineFields(task.dueDate,String(data.get('dueTime') || ''),workspace.settings.timeZone)) } catch(error) { setScheduleError((error as Error).message); return }
     if (task.scheduledTime) {
       try { jerusalemInstant(task.startDate || task.dueDate || task.followUpDate || '', task.scheduledTime) } catch (e) { setScheduleError((e as Error).message); return }
     }
@@ -323,6 +334,8 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       title: String(data.get('title') || '').trim(),
       description: String(data.get('description') || '').trim() || undefined,
       assigneeId: String(data.get('assigneeId') || '') || undefined,
+      externalContactId: String(data.get('externalContactId') || '') || undefined,
+      professionId: String(data.get('professionId') || '') || undefined,
       status,
       priority: String(data.get('priority') || 'רגילה') as Task['priority'],
       startDate: String(data.get('startDate') || '') || undefined,
@@ -334,6 +347,7 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       custom,
       completedAt: ['בוצע', 'סגור'].includes(status) ? (editingTask.completedAt || nowIso()) : undefined,
     }
+    try { Object.assign(next,taskDeadlineFields(next.dueDate,String(data.get('dueTime') || ''),editingTask.dueTimeZone || workspace.settings.timeZone)) } catch(error) { setScheduleError((error as Error).message); return }
     if (next.scheduledTime) {
       try { jerusalemInstant(next.startDate || next.dueDate || next.followUpDate || '', next.scheduledTime) } catch (e) { setScheduleError((e as Error).message); return }
     }
@@ -446,8 +460,9 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       <Field label="עדיפות"><select name="priority"><option>נמוכה</option><option>רגילה</option><option>גבוהה</option><option>דחופה</option></select></Field>
       <Field label="צבע / קטלוג"><select name="colorTag"><option value="">ללא צבע</option>{CLIENT_TASK_COLORS.filter((item) => item.id).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
       <Field label="אחראי"><select name="assigneeId"><option value="">ללא אחראי</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></Field>
+      <ClientTaskAssociation workspace={workspace} setWorkspace={setWorkspace} contactId={contact.id} canCreateContact={contactAccess.create} canCreateProfession={canCreateTasks} />
       <Field label="תאריך התחלה"><input name="startDate" type="date" /></Field>
-      <Field label="תאריך סיום"><input name="dueDate" type="date" /></Field>
+      <Field label="תאריך סיום"><input name="dueDate" type="date" /></Field><Field label="שעת יעד"><input name="dueTime" type="time" /></Field>
       <Field label="שעה"><input name="scheduledTime" type="time" /></Field>
       {scheduleError && <p role="alert">{scheduleError}</p>}
       <Field label="מועד מעקב"><input name="followUpDate" type="date" /></Field>
@@ -462,8 +477,9 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       <Field label="עדיפות"><select name="priority" defaultValue={editingTask.priority} disabled={!canUpdateTasks}><option>נמוכה</option><option>רגילה</option><option>גבוהה</option><option>דחופה</option></select></Field>
       <Field label="צבע / קטלוג"><select name="colorTag" defaultValue={editingTask.colorTag || ''} disabled={!canUpdateTasks}>{CLIENT_TASK_COLORS.map((item) => <option key={item.id || 'none'} value={item.id}>{item.label}</option>)}</select></Field>
       <Field label="אחראי"><select name="assigneeId" defaultValue={editingTask.assigneeId || ''} disabled={!canUpdateTasks}><option value="">ללא אחראי</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></Field>
+      <ClientTaskAssociation workspace={workspace} setWorkspace={setWorkspace} task={editingTask} canCreateContact={contactAccess.create} canCreateProfession={canUpdateTasks} disabled={!canUpdateTasks} />
       <Field label="תאריך התחלה"><input name="startDate" type="date" defaultValue={editingTask.startDate || ''} disabled={!canUpdateTasks} /></Field>
-      <Field label="יעד"><input name="dueDate" type="date" defaultValue={editingTask.dueDate || ''} disabled={!canUpdateTasks} /></Field>
+      <Field label="יעד"><input name="dueDate" type="date" defaultValue={editingTask.dueDate || ''} disabled={!canUpdateTasks} /></Field><Field label="שעת יעד"><input name="dueTime" type="time" defaultValue={editingTask.dueTime || ''} disabled={!canUpdateTasks} /></Field>
       <Field label="מועד מעקב"><input name="followUpDate" type="date" defaultValue={editingTask.followUpDate || ''} disabled={!canUpdateTasks} /></Field>
       <Field label="שעה"><input name="scheduledTime" type="time" defaultValue={editingTask.scheduledTime || ''} disabled={!canUpdateTasks} /></Field>
       {scheduleError && <p role="alert">{scheduleError}</p>}

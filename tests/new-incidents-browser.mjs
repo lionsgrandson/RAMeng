@@ -5,7 +5,7 @@ import {createServer} from 'vite'
 const require=createRequire(join(resolve(process.env.RAMENG_TEST_BROWSER_RUNTIME || 'artifacts/qa-runtime'),'package.json'))
 const {chromium}=require('playwright')
 const server=await createServer({configFile:'vite.config.ts',server:{host:'127.0.0.1',port:4178,strictPort:true}});await server.listen()
-const browser=await chromium.launch({headless:true})
+const browser=await chromium.launch({headless:true,...(process.env.RAMENG_TEST_CHROMIUM?{executablePath:process.env.RAMENG_TEST_CHROMIUM}:{})})
 try {
  const context=await browser.newContext();let broken=true, reports=[], requestHeaders, calls=0, http500=false
  await context.route('**/*',async route=>{

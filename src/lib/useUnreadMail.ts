@@ -7,14 +7,18 @@ export function useUnreadMail(userId: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     let active = true
-    let busy = false, failures = 0, next = 0
+    let busy = false, failures = 0, next = 0, historyId = ''
     setUnreadCount(null); setUnreadStale(false)
-    const refresh = () => {
+    const refresh = async () => {
       if (!active || busy || !navigator.onLine || document.hidden || Date.now() < next) return
       busy = true
-      void integrationsApi.unreadMail().then(result => { if (active) { setUnreadCount(result.unreadCount); setUnreadStale(false); failures = 0; next = Date.now() + 300000 } })
-        .catch(() => { if (active) { setUnreadStale(true); failures++; next = Date.now() + Math.min(900000, 60000 * 2 ** Math.min(failures,4)) } })
-        .finally(() => { busy = false })
+      try {
+        const changes=await integrationsApi.mailChanges(historyId)
+        if(!active)return
+        if(changes.changed || !historyId){const result=await integrationsApi.unreadMail();if(!active)return;setUnreadCount(result.unreadCount);window.dispatchEvent(new Event('rameng-mail-changed'))}
+        historyId=changes.historyId;setUnreadStale(false);failures=0;next=Date.now()+60000
+      } catch { if(active){setUnreadStale(true);failures++;next=Date.now()+Math.min(900000,60000*2**Math.min(failures,4))} }
+      finally { busy=false }
     }
     const update = (event: Event) => { setUnreadCount((event as CustomEvent<number>).detail); setUnreadStale(false) }
     const recover = () => { next = 0; refresh() }

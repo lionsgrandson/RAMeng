@@ -906,7 +906,7 @@ test('Drive listing returns pagination and is strictly read only', async (t) => 
 })
 
 test('protected existing Drive folder blocks manual and automatic uploads without Google mutations', async (t) => {
-  const { privateEnv, kv } = googleFixture(t, async () => { throw Error('Protected folder must not be contacted for upload') })
+  const { privateEnv, kv } = googleFixture(t, async (url,init) => { assert.ok(!init.method || init.method==='GET','protected folder must never receive a mutation');assert.equal(url.searchParams.get('fields'),'id,name,mimeType,trashed,webViewLink,capabilities(canAddChildren)');return Response.json({id:'protected-existing-folder',name:'Renamed protected folder',mimeType:'application/vnd.google-apps.folder'}) })
   kv.set('drive-project-folder:qa:project', { id: 'protected-existing-folder' })
   kv.set('drive-protected-folder:protected-existing-folder', true)
   for (const automatic of [true, false]) {

@@ -13,3 +13,11 @@ DEVELOPER_EMAILS=developer@example.com
 
 # Used only by the first-run setup endpoint.
 ADMIN_SETUP_TOKEN=change-me
+
+# Optional email rewriting; disabled unless a provider is explicitly selected.
+MAIL_AI_PROVIDER=disabled
+# MAIL_AI_PROVIDER=openai or compatible (OpenAI Chat Completions-compatible API)
+# MAIL_AI_API_KEY=server-only-secret
+# MAIL_AI_MODEL=your-chosen-model
+# MAIL_AI_ENDPOINT=https://your-provider.example/v1/chat/completions
+# MAIL_AI_DAILY_LIMIT=20

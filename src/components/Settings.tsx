@@ -131,6 +131,7 @@ function OrganizationSettings({ workspace, setWorkspace, canEdit }: { workspace:
     <div className="settings-form">
       <Field label="שם החברה"><input disabled={!canEdit} value={settings.organizationName} onChange={(e) => patch('organizationName', e.target.value)} /></Field>
       <Field label="שם קצר"><input disabled={!canEdit} value={settings.organizationShortName} onChange={(e) => patch('organizationShortName', e.target.value)} /></Field>
+      <Field label="אזור זמן לתאריכי יעד ושליחה"><select disabled={!canEdit} value={settings.timeZone || 'Asia/Jerusalem'} onChange={event=>patch('timeZone',event.target.value)}>{[...new Set(['Asia/Jerusalem','UTC',settings.timeZone || '',...Intl.supportedValuesOf('timeZone')])].filter(Boolean).map(zone=><option key={zone} value={zone}>{zone}</option>)}</select></Field>
       <Field label="טלפון"><input disabled={!canEdit} type="tel" autoComplete="tel" value={settings.phone} onChange={(e) => patch('phone', e.target.value)} /></Field>
       <Field label="מייל"><input disabled={!canEdit} type="email" autoComplete="email" value={settings.email} onChange={(e) => patch('email', e.target.value)} /></Field>
       <Field label="מייל נוסף"><input disabled={!canEdit} type="email" value={settings.secondaryEmail} onChange={(e) => patch('secondaryEmail', e.target.value)} /></Field>

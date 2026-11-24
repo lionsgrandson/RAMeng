@@ -1,4 +1,5 @@
 import { calendarRequestId, invalidateCalendarCache } from './calendarMutations.js'
+import { zonedInstant } from '../../shared/deadlines.js'
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 const TIME_ZONE = 'Asia/Jerusalem'
@@ -37,7 +38,8 @@ export async function taskGoogleEvents(workspace, userId, orgId) {
     const project = workspace.projects?.find(project => project.id === task.projectId)
     for (const item of dates.filter((item, index) => dates.findIndex(other => other.date === item.date) === index)) {
       const labels = dates.filter(other => other.date === item.date).map(other => other.label).join(' / ')
-      const start = task.scheduledTime && item === dates[0] ? { dateTime: wallTime(item.date, task.scheduledTime), timeZone: TIME_ZONE } : { date: item.date }
+      const due = dates.some(other => other.date === item.date && other.kind === 'due') && task.dueTime
+      const start = due ? {dateTime:zonedInstant(item.date,task.dueTime,task.dueTimeZone || workspace.settings?.timeZone || TIME_ZONE),timeZone:task.dueTimeZone || workspace.settings?.timeZone || TIME_ZONE} : task.scheduledTime && item === dates[0] ? { dateTime: wallTime(item.date, task.scheduledTime), timeZone: TIME_ZONE } : { date: item.date }
       const end = start.dateTime ? { dateTime: new Date(Date.parse(start.dateTime) + 3600000).toISOString(), timeZone: TIME_ZONE } : { date: new Date(Date.parse(item.date) + 86400000).toISOString().slice(0, 10) }
       result.push({
         id: await calendarRequestId(userId, orgId, `${SYNC_VERSION}:${task.id}:${item.kind}`),

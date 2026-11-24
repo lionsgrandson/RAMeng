@@ -24,6 +24,7 @@ export function deleteContact(workspace: Workspace, id: string): Workspace {
   return {
     ...workspace,
     contacts: workspace.contacts.filter((item) => item.id !== id),
+    tasks: workspace.tasks.map(task => task.externalContactId === id ? {...task,externalContactId:undefined} : task),
     projects: workspace.projects.map((item) => item.clientIds.includes(id) || item.contactIds?.includes(id) ? { ...item, clientIds: item.clientIds.filter((clientId) => clientId !== id), contactIds: item.contactIds?.filter(contactId => contactId !== id) } : item),
     deals: workspace.deals.map((item) => item.contactId === id ? { ...item, contactId: undefined } : item),
     quotes: workspace.quotes.map((item) => item.contactId === id ? { ...item, contactId: undefined } : item),

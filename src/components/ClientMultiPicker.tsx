@@ -3,6 +3,7 @@ import { Search, UserRound, X } from 'lucide-react'
 import type { Contact } from '../types'
 
 type Props = {
+  onCreate?: (contact: Contact) => void
   label?: string
   contacts: Contact[]
   selectedIds?: string[]
@@ -12,10 +13,11 @@ type Props = {
   name?: string
 }
 
-export default function ClientMultiPicker({ contacts, selectedIds, defaultSelectedIds = [], onChange, onContact, name = 'clientIds', label = 'לקוחות' }: Props) {
+export default function ClientMultiPicker({ contacts, selectedIds, defaultSelectedIds = [], onChange, onContact, onCreate, name = 'clientIds', label = 'לקוחות' }: Props) {
   const controlled = selectedIds !== undefined
   const [internal, setInternal] = useState(defaultSelectedIds)
   const [query, setQuery] = useState('')
+  const [adding,setAdding]=useState(false);const [email,setEmail]=useState('');const [createError,setCreateError]=useState('')
   const value = controlled ? selectedIds! : internal
   const selected = new Set(value)
 
@@ -50,5 +52,6 @@ export default function ClientMultiPicker({ contacts, selectedIds, defaultSelect
         {onContact && <button type="button" className="contact-name-link" aria-label={`פתיחת כרטיס ${contact.name}`} onClick={event => { event.preventDefault(); event.stopPropagation(); onContact(contact.id) }}>פתיחת כרטיס</button>}
       </label>
     })}{!filtered.length && <div className="client-picker-empty">לא נמצאו {label} מתאימים.</div>}</div>
+    {onCreate && <><button type="button" className="secondary" onClick={()=>setAdding(value=>!value)}>+ הוספת איש קשר חדש</button>{adding&&<div className="inline-record-create"><label>שם איש קשר<input aria-label="שם איש קשר חדש" value={query} onChange={event=>setQuery(event.target.value)} /></label><label>מייל<input aria-label="מייל איש קשר חדש" dir="ltr" type="email" value={email} onChange={event=>setEmail(event.target.value)} /></label>{createError&&<small role="alert">{createError}</small>}<button type="button" className="primary" onClick={()=>{if(!query.trim() || email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setCreateError('יש להזין שם ומייל תקינים');return}const existing=email?contacts.find(contact=>contact.email?.trim().toLowerCase()===email.trim().toLowerCase()):undefined;const contact=existing || {id:`contact-${crypto.randomUUID()}`,name:query.trim(),email:email.trim(),status:'פעיל',tags:[],createdAt:new Date().toISOString()};if(!existing)onCreate(contact);update([...new Set([...value,contact.id])]);setAdding(false);setQuery('');setEmail('');setCreateError('')}}>הוספה ובחירה</button></div>}</>}
   </div>
 }

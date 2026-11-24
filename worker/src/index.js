@@ -1,4 +1,7 @@
 import { upstreamFetch, upstreamJson, gmailUnreadResponse } from './upstream.js'
+import { mailRecipients } from '../../shared/mailRecipients.js'
+import { runTaskDeliveries } from './taskDelivery.js'
+import { mailRewriteConfig, rewriteMail } from './mailRewrite.js'
 import { queueDriveUpload, runDriveQueue } from "./driveQueue.js"
 import { cachedGoogleRead, googleReadHash, refreshGoogleReads } from "./googleSync.js"
 import { scheduledJobs } from "./cronSchedule.js"
@@ -523,7 +526,7 @@ async function handleGmailThread(request, env, config) {
   const response = await googleFetch(env, { ...config, dailyGoogleRead: false }, user.id, `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=full`)
   const body = await response.json()
   if (!response.ok) throw Object.assign(new Error(localizedExternalError(body.error?.message, 'טעינת שרשור Gmail נכשלה')), { status: response.status })
-  return apiJson(request, { messages: (body.messages || []).map(normalizeGmailMessage) })
+  return apiJson(request, { messages: (body.messages || []).map(normalizeGmailMessage), mailboxEmail: (await googleTokens(env, user.id))?.email || '' })
 }
 
 async function inboxUnread(env, config, userId) {
@@ -613,7 +616,7 @@ async function mailProjectContext(request, env, config, user, body) {
   if (body.taskId && !workspace.tasks?.some(task => task.id === body.taskId && task.projectId === body.projectId)) throw Object.assign(new Error('המשימה אינה שייכת לפרויקט או אינה זמינה'), { status: 400 })
   const categoryIds = [...new Set(Array.isArray(body.categoryIds) ? body.categoryIds : [])]
   const project = workspace.projects.find(project => project.id === body.projectId)
-  if (categoryIds.some(id => !project.categoryIds?.includes(id) || !workspace.categories?.some(category => category.id === id))) throw Object.assign(new Error('מקצוע אינו משויך לפרויקט'), { status: 400 })
+  if (categoryIds.some(id => !workspace.categories?.some(category => category.id === id))) throw Object.assign(new Error('מקצוע אינו משויך לפרויקט'), { status: 400 })
   const tokens = await googleTokens(env, user.id)
   return { categoryIds, orgId: body.orgId, projectId: body.projectId, taskId: body.taskId || null, contactId: null, mailbox: tokens?.email || '', updatedAt: new Date().toISOString() }
 }
@@ -631,7 +634,23 @@ async function handleProjectMailLinks(request, env, config) {
       links.push(...records.filter(record => record && record.mailbox === (tokens?.email || '')))
       cursor = page.list_complete ? undefined : page.cursor
     } while (cursor)
-    return apiJson(request, { links })
+    const projectId=new URL(request.url).searchParams.get('projectId')
+    if (!projectId) return apiJson(request,{links})
+    const scoped=links.filter(link=>link.projectId===projectId)
+    const refreshed=[]
+    for(let offset=0;offset<scoped.length;offset+=5){
+      const batch=await Promise.all(scoped.slice(offset,offset+5).map(async link=>{
+        const response=await googleFetch(env,config,user.id,`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(link.threadId)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`)
+        if(response.status===404)return null
+        if(!response.ok)throw Object.assign(new Error('סנכרון התכתבויות הפרויקט נכשל'),{status:response.status})
+        const thread=await response.json();const messages=(thread.messages || []).filter(message=>!(message.labelIds || []).includes('TRASH'));const last=messages.at(-1)
+        if(!last)return null
+        const headers=last.payload?.headers || []
+        return {...link,subject:headerValue(headers,'Subject'),from:headerValue(headers,'From'),to:headerValue(headers,'To'),snippet:last.snippet || '',date:last.internalDate?new Date(Number(last.internalDate)).toISOString():headerValue(headers,'Date'),incoming:!(last.labelIds || []).includes('SENT'),unread:messages.some(message=>(message.labelIds || []).includes('UNREAD'))}
+      }))
+      refreshed.push(...batch.filter(Boolean))
+    }
+    return apiJson(request,{links:refreshed})
   }
   const body = await parseBody(request)
   if (!/^[a-zA-Z0-9_-]{1,160}$/.test(body.threadId || '')) throw Object.assign(new Error('מזהה התכתבות לא תקין'), { status: 400 })
@@ -657,16 +676,39 @@ async function handleGmailInbox(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'communication', 'view')
   const url = new URL(request.url)
   const api = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages')
-  api.searchParams.set('labelIds', 'INBOX'); api.searchParams.set('maxResults', '20')
+  const folder = url.searchParams.get('folder') || 'inbox'
+  if (!['inbox', 'sent'].includes(folder)) throw Object.assign(new Error('תיקיית דואר אינה תקינה'), { status: 400 })
+  api.searchParams.set('labelIds', folder === 'sent' ? 'SENT' : 'INBOX'); api.searchParams.set('maxResults', '20')
+  const query = (url.searchParams.get('q') || '').trim().slice(0, 500)
+  if (query) api.searchParams.set('q', query)
   if (url.searchParams.get('pageToken')) api.searchParams.set('pageToken', url.searchParams.get('pageToken'))
+  // Read the cursor before listing so mutations during the listing are seen on the next poll.
+  const profile = await googleFetch(env, config, user.id, 'https://gmail.googleapis.com/gmail/v1/users/me/profile')
+  if (!profile.ok) throw Object.assign(new Error('לא ניתן לסנכרן את חשבון Gmail'), { status: profile.status })
+  const { historyId } = await profile.json()
   const response = await googleFetch(env, config, user.id, api.toString()); const body = await response.json()
   if (!response.ok) throw Object.assign(new Error(localizedExternalError(body.error?.message, 'טעינת תיבת הדואר נכשלה')), { status: response.status })
   const messages = await Promise.all((body.messages || []).map(async message => {
-    const detail = await googleFetch(env, config, user.id, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(message.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`)
+    const detail = await googleFetch(env, config, user.id, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(message.id)}?format=full`)
     if (!detail.ok) throw Object.assign(new Error('טעינת הודעה נכשלה. נסו לרענן.'), { status: detail.status })
-    return normalizeGmailMessage(await detail.json())
+    const normalized = normalizeGmailMessage(await detail.json())
+    return { ...normalized, body: '', htmlBody: '' }
   }))
-  return apiJson(request, { messages, nextPageToken: body.nextPageToken || '', unreadCount: await inboxUnread(env, config, user.id) })
+  return apiJson(request, { messages, nextPageToken: body.nextPageToken || '', unreadCount: await inboxUnread(env, config, user.id), historyId })
+}
+
+async function handleGmailChanges(request, env, config) {
+  const user = await requireGoogleAreaAction(request, env, config, 'communication', 'view')
+  const cursor = new URL(request.url).searchParams.get('historyId') || ''
+  if(!cursor){const response=await googleFetch(env,config,user.id,'https://gmail.googleapis.com/gmail/v1/users/me/profile');if(!response.ok)throw Object.assign(new Error('לא ניתן לקרוא את סמן הסנכרון'),{status:response.status});const profile=await response.json();return apiJson(request,{changed:true,reset:true,historyId:profile.historyId})}
+  if (!/^\d{1,30}$/.test(cursor)) throw Object.assign(new Error('חסר סמן סנכרון תקין'), { status: 400 })
+  const response = await googleFetch(env, config, user.id, `https://gmail.googleapis.com/gmail/v1/users/me/history?startHistoryId=${cursor}&maxResults=100`)
+  if (response.status === 404) return apiJson(request, { changed: true, reset: true, historyId: '' })
+  if (!response.ok) throw Object.assign(new Error('סנכרון Gmail נכשל. הרענון ינסה שוב בהדרגה.'), { status: response.status })
+  const result = await response.json()
+  // A changed mailbox is re-listed in the active view only, bounded to 20 messages.
+  // Never advance past unconsumed history; the refreshed listing supplies a new cursor.
+  return apiJson(request, { changed: !!result.history?.length || !!result.nextPageToken, reset: false, historyId: result.nextPageToken ? cursor : result.historyId || cursor })
 }
 
 async function handleTaskNotifications(request, env, config) {
@@ -682,6 +724,79 @@ async function handleTaskNotifications(request, env, config) {
     await admin.from('task_notifications').update({ state: 'pending', error: null }).eq('id', notificationId).eq('org_id', orgId).eq('assigned_by', user.id).eq('state', 'failed')
   }
   return apiJson(request, await deliverTaskNotifications(env, config, admin, orgId, user.id))
+}
+
+function taskDeliveryDependencies(env, config, admin) {
+  return {
+    authorized: async row => {
+      const member = await admin.from('memberships').select('role,permissions').eq('org_id',row.org_id).eq('user_id',row.sender_id).maybeSingle()
+      if (member.error) throw new Error('לא ניתן לאמת את הרשאות השולח')
+      if (!member.data || member.data.role === 'external' || !rolePermissionAllowed(member.data.role,member.data.permissions,'communication','create') || !['create','edit'].some(action => rolePermissionAllowed(member.data.role,member.data.permissions,'tasks',action))) return false
+      const workspace = await admin.from('workspace_state').select('data').eq('org_id',row.org_id).single()
+      if (workspace.error) throw new Error('לא ניתן לאמת את המשימה לפני השליחה')
+      const task = workspace.data?.data?.tasks?.find(task => task.id === row.task_id)
+      const contact = workspace.data?.data?.contacts?.find(contact => contact.id === task?.externalContactId)
+      return !!task && contact?.id === row.contact_id && contact.email?.trim().toLowerCase() === row.recipient.toLowerCase()
+    },
+    connect: senderId => validGoogleAccessToken(env,config,senderId),
+    send: async row => {
+      const payload = await buildGmailMessage({to:row.recipient,subject:row.subject,body:row.body},env,config,row.sender_id)
+      return googleFetch(env,config,row.sender_id,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)})
+    },
+    onSent: async (row,message) => {
+      const key = `gmail-task-links:${row.sender_id}`
+      const links = await env.CONFIG.get(key,'json') || {}
+      await env.CONFIG.put(key,JSON.stringify({...links,[row.task_id]:{threadId:message.threadId,to:row.recipient}}))
+    },
+  }
+}
+
+async function handleTaskDeliveries(request, env, config) {
+  const user = await getAuthenticatedUser(request,env,config)
+  const body = request.method === 'GET' ? Object.fromEntries(new URL(request.url).searchParams) : await parseBody(request)
+  const orgId = cleanString(body.orgId); const taskId = cleanString(body.taskId)
+  await requireOrgAreaAction(request,env,config,user,orgId,'tasks',request.method==='GET' ? ['view'] : ['create','edit'])
+  await requireOrgAreaAction(request,env,config,user,orgId,'communication',request.method==='GET' ? ['view'] : ['create'])
+  const membership = await currentMembership(request,env,config,user,orgId)
+  if (membership?.role === 'external') throw Object.assign(new Error('אין הרשאה לשליחת משימות'),{status:403})
+  const admin = supabaseAdmin(env,config)
+  if (request.method === 'GET') {
+    const result = await admin.from('task_deliveries').select('*').eq('org_id',orgId).eq('sender_id',user.id).eq('task_id',taskId).order('created_at',{ascending:false}).limit(30)
+    if (result.error) throw Object.assign(new Error('טעינת מצב השליחה נכשלה. ודאו שהמיגרציה הוחלה.'),{status:502})
+    return apiJson(request,{deliveries:result.data})
+  }
+  if (request.method === 'PATCH') {
+    const result = await admin.from('task_deliveries').select('*').eq('id',cleanString(body.id)).eq('org_id',orgId).eq('sender_id',user.id).eq('task_id',taskId).maybeSingle()
+    if (result.error || !result.data) throw Object.assign(new Error('השליחה אינה זמינה'),{status:404})
+    const row = result.data
+    if (!['pending','failed'].includes(row.state) || row.revision !== body.revision) throw Object.assign(new Error('השליחה כבר בטיפול או השתנתה. רעננו לפני פעולה נוספת.'),{status:409})
+    let update = {state:'cancelled',revision:row.revision+1,error:null}
+    if (body.action === 'reschedule') {
+      const date = Date.parse(body.scheduledAt)
+      if (!Number.isFinite(date) || date <= Date.now()) throw Object.assign(new Error('יש לבחור מועד עתידי'),{status:400})
+      update = {...update,state:'pending',scheduled_at:new Date(date).toISOString(),next_attempt_at:new Date(date).toISOString()}
+    } else if (body.action !== 'cancel') throw Object.assign(new Error('פעולה אינה תקינה'),{status:400})
+    const saved = await admin.from('task_deliveries').update(update).eq('id',row.id).eq('revision',row.revision).in('state',['pending','failed']).select('id')
+    if (saved.error || !saved.data?.length) throw Object.assign(new Error('מצב השליחה השתנה. רעננו.'),{status:409})
+    return apiJson(request,{ok:true})
+  }
+  const state = await admin.from('workspace_state').select('data').eq('org_id',orgId).single()
+  if (state.error) throw Object.assign(new Error('לא ניתן לבדוק את שמירת המשימה'),{status:502})
+  const task = state.data?.data?.tasks?.find(task => task.id === taskId)
+  const contact = state.data?.data?.contacts?.find(contact => contact.id === task?.externalContactId)
+  if (!task || !contact || !validEmail(contact.email) || contact.id !== body.contactId || contact.email.trim().toLowerCase() !== cleanString(body.recipient).toLowerCase()) throw Object.assign(new Error('יש לשמור את המשימה ואיש הקשר לפני אישור השליחה'),{status:409})
+  const subject = cleanString(body.subject); const text = cleanString(body.body)
+  const date = body.scheduledAt ? Date.parse(body.scheduledAt) : Date.now()
+  if (!subject || subject.length > 250 || !text || text.length > 10000 || !Number.isFinite(date) || (body.scheduledAt && date <= Date.now()) || !/^[0-9a-f-]{36}$/i.test(body.requestKey)) throw Object.assign(new Error('יש לבדוק נושא, תוכן ומועד שליחה'),{status:400})
+  const row = {org_id:orgId,sender_id:user.id,task_id:taskId,contact_id:contact.id,recipient:contact.email.trim(),subject,body:text,request_key:body.requestKey,scheduled_at:new Date(date).toISOString()}
+  const saved = await admin.from('task_deliveries').upsert(row,{onConflict:'org_id,sender_id,request_key',ignoreDuplicates:true})
+  if (saved.error) throw Object.assign(new Error('שמירת השליחה נכשלה'),{status:502})
+  // A repeated request key returns its prior result; it never creates a second send.
+  const current = await admin.from('task_deliveries').select('*').eq('org_id',orgId).eq('sender_id',user.id).eq('request_key',body.requestKey).single()
+  if (current.error) throw Object.assign(new Error('בדיקת השליחה נכשלה'),{status:502})
+  if (!body.scheduledAt) await runTaskDeliveries(admin,taskDeliveryDependencies(env,config,admin),{senderId:user.id,orgId,id:current.data.id,limit:1})
+  const result = await admin.from('task_deliveries').select('*').eq('id',current.data.id).single()
+  return apiJson(request,{delivery:result.data || current.data})
 }
 
 async function deliverTaskNotifications(env, config, admin, orgId, senderId, limit = 20, backgroundOnly = false) {
@@ -741,11 +856,16 @@ async function handleGmailSearch(request, env, config) {
 }
 
 async function buildGmailMessage(body, env, config, userId, draft = false) {
-  const to = cleanString(body.to)
+  let recipients
+  try {
+    if (['to','cc','bcc'].some(field => /[\r\n]/.test(body[field] || ''))) throw new Error('כתובת נמען אינה תקינה')
+    const source = draft ? Object.fromEntries(['to','cc','bcc'].map(field => [field,cleanString(body[field]).split(/[,;]/).map(value=>value.trim()).filter(validEmail).join(',')])) : body
+    recipients = mailRecipients(source)
+  } catch (error) { throw Object.assign(error, { status: 400 }) }
   const subject = cleanString(body.subject)
   const text = cleanString(body.body)
   const threadId = cleanString(body.threadId)
-  if ((!draft && (!validEmail(to) || !subject || !text)) || /[\r\n]/.test(to)) throw Object.assign(new Error('יש להזין נמען תקין, נושא ותוכן'), { status: 400 })
+  if (!draft && (!recipients.to.length || !subject || !text)) throw Object.assign(new Error('יש להזין נמען תקין, נושא ותוכן'), { status: 400 })
   const attachments = validatedAttachments(body.attachments)
   const encodedSubject = `=?UTF-8?B?${utf8ToBase64(subject)}?=`
   const plainHtml = text.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]).replace(/\n/g, '<br>')
@@ -773,7 +893,7 @@ async function buildGmailMessage(body, env, config, userId, draft = false) {
     }
   }
   const rfc822 = [
-    ...(validEmail(to) ? [`To: ${to}`] : []),
+    ...Object.entries(recipients).filter(([, addresses]) => addresses.length).map(([name, addresses]) => `${{to:'To', cc:'Cc', bcc:'Bcc'}[name]}: ${addresses.join(', ')}`),
     `Subject: ${encodedSubject}`,
     ...replyHeaders,
     'MIME-Version: 1.0',
@@ -814,7 +934,7 @@ async function handleGmailDraft(request, env, config) {
   const payload = await buildGmailMessage(body, env, config, user.id, true)
   const previous = await readMailDraft(env, key)
   const saved = { ...body, html: cleanMailHtml(body.html || ''), attachments: validatedAttachments(body.attachments), draftId: cleanString(body.draftId) || previous?.draftId || '', updatedAt: new Date().toISOString(), synced: false }
-  const content = value => JSON.stringify([value.to || '', value.subject || '', value.body || '', value.html || '', value.threadId || '', value.attachments || []])
+  const content = value => JSON.stringify([value.to || '', value.cc || '', value.bcc || '', value.subject || '', value.body || '', value.html || '', value.threadId || '', value.attachments || []])
   const unchanged = previous && content(previous) === content(saved)
   if (unchanged && previous.synced) return apiJson(request, { draft: previous })
   if (unchanged) saved.updatedAt = previous.updatedAt
@@ -1090,7 +1210,37 @@ async function handleDriveProjectFolderRead(request, env, config) {
   if (request.method === 'DELETE') { await env.CONFIG.delete(`drive-project-folder:${user.id}:${projectId}`); return apiJson(request, { folder: null }) }
   const folder = await env.CONFIG.get(`drive-project-folder:${user.id}:${projectId}`, 'json') || null
   if (folder && await env.CONFIG.get(`drive-protected-folder:${folder.id}`, 'json')) { folder.readOnly = true; folder.protected = true }
+  if (folder) {
+    const response = await googleFetch(env,{...config,dailyGoogleRead:false},user.id,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}?supportsAllDrives=true&fields=id,name,mimeType,trashed,webViewLink,capabilities(canAddChildren)`)
+    if (!response.ok) throw Object.assign(new Error(response.status===404 ? 'התיקייה המקושרת נמחקה או שאינה זמינה לחשבון Google שלך. בחרו תיקייה אחרת או בקשו הרשאה.' : 'לא ניתן לפתוח את התיקייה המקושרת. בדקו חיבור והרשאות Google Drive.'),{status:response.status})
+    const live=await response.json()
+    if (live.trashed || live.mimeType!=='application/vnd.google-apps.folder') throw Object.assign(new Error('התיקייה המקושרת הועברה לאשפה או אינה תיקייה. אפשר לבחור תיקייה אחרת.'),{status:409})
+    folder.name=live.name;folder.webViewLink=live.webViewLink || folder.webViewLink;folder.canUpload=live.capabilities?.canAddChildren!==false
+  }
   return apiJson(request, { folder })
+}
+
+async function handleDriveDownload(request,env,config) {
+  const user=await requireGoogleAreaAction(request,env,config,'files','view')
+  const body=Object.fromEntries(new URL(request.url).searchParams)
+  if (!/^[a-zA-Z0-9_-]{1,200}$/.test(body.fileId || '')) throw Object.assign(new Error('מזהה קובץ אינו תקין'),{status:400})
+  await requireOrgAreaAction(request,env,config,user,body.orgId,'files',['view'])
+  await mailProjectContext(request,env,config,user,{orgId:body.orgId,projectId:body.projectId})
+  await projectDriveContent(request,env,config,user,body.projectId,body.fileId)
+  const base=`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(body.fileId)}`
+  const metadata=await googleFetch(env,config,user.id,`${base}?supportsAllDrives=true&fields=id,name,mimeType,size,capabilities(canDownload)`)
+  if (!metadata.ok) throw Object.assign(new Error('הקובץ אינו זמין להורדה'),{status:metadata.status})
+  const file=await metadata.json()
+  if (file.capabilities?.canDownload===false || file.mimeType==='application/vnd.google-apps.folder') throw Object.assign(new Error('Google Drive אינו מאפשר הורדת פריט זה'),{status:403})
+  const native=/^application\/vnd.google-apps\./.test(file.mimeType)
+  if (Number(file.size)>25*1024*1024) throw Object.assign(new Error('קובץ גדול מ-25 MB: הורידו ישירות מ-Google Drive'),{status:413})
+  const response=await googleFetch(env,config,user.id,native ? `${base}/export?mimeType=application%2Fpdf` : `${base}?alt=media&supportsAllDrives=true`)
+  if (!response.ok) throw Object.assign(new Error('Google Drive דחה את ההורדה. בדקו הרשאות או הורידו ישירות מ-Drive.'),{status:response.status})
+  const reader=response.body.getReader();const chunks=[];let size=0
+  while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>25*1024*1024){await reader.cancel();throw Object.assign(new Error('קובץ גדול מ-25 MB: הורידו ישירות מ-Google Drive'),{status:413})}chunks.push(value)}
+  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+  let binary='';for(let index=0;index<bytes.length;index+=8192)binary+=String.fromCharCode(...bytes.subarray(index,index+8192))
+  return apiJson(request,{name:native ? `${file.name}.pdf` : file.name,type:native ? 'application/pdf' : file.mimeType,data:btoa(binary)})
 }
 
 async function handleDriveFiles(request, env, config) {
@@ -1484,11 +1634,21 @@ async function handleAiRewrite(request, env, config) {
   await requireAnyAreaAction(request, env, config, [
     { area: 'reports', action: 'edit' },
     { area: 'communication', action: 'edit' },
+    { area: 'communication', action: 'create' },
   ])
-  if (!config.openaiApiKey) throw Object.assign(new Error('הכלי אינו זמין כרגע.'), { status: 409 })
   const body = await parseBody(request)
   const text = cleanString(body.text)
   const mode = cleanString(body.mode) || 'inspection'
+  if (mode.startsWith('mail-')) {
+    const user=await requireAreaAction(request,env,config,'communication','create')
+    const provider=mailRewriteConfig(env,config)
+    if (!text || text.length>12000 || !['mail-clarity','mail-spelling','mail-professional'].includes(mode)) throw Object.assign(new Error('טקסט או פעולת ניסוח אינם תקינים'),{status:400})
+    const budget=await supabaseAdmin(env,config).rpc('reserve_mail_rewrite',{target_user:user.id,max_requests:provider.dailyLimit})
+    if (budget.error) throw Object.assign(new Error('בדיקת מגבלת השימוש אינה זמינה; הטקסט לא נשלח לספק'),{status:503})
+    if (!budget.data) throw Object.assign(new Error('הגעתם למגבלת ניסוח המיילים היומית'),{status:429})
+    return apiJson(request,{text:await rewriteMail(text,mode,provider)})
+  }
+  if (!config.openaiApiKey) throw Object.assign(new Error('הכלי אינו זמין כרגע.'), { status: 409 })
   if (!text) throw Object.assign(new Error('אין טקסט לניסוח'), { status: 400 })
   const instructions = mode === 'inspection'
     ? 'נסח את הטקסט כהערת פיקוח הנדסית מקצועית, ברורה וקצרה בעברית. אל תוסיף עובדות, מידות, דרישות או מסקנות שלא נמסרו בטקסט המקורי. שמור על המשמעות המקורית בלבד.'
@@ -1779,6 +1939,7 @@ async function routeApi(request, env) {
   if (path === '/api/public-config' && request.method === 'GET') return apiJson(request, publicConfig(config))
   if (path === '/api/application-errors' && request.method === 'POST') return handleApplicationError(request, env, config)
   if (path === '/api/task-comments' && ['GET', 'POST'].includes(request.method)) return handleTaskComments(request, env, config)
+  if (path === '/api/task-deliveries' && ['GET','POST','PATCH'].includes(request.method)) return handleTaskDeliveries(request,env,config)
   if (path === '/api/admin/bootstrap' && request.method === 'POST') return handleAdminBootstrap(request, env)
   if (path === '/api/google/callback' && request.method === 'GET') return handleGoogleCallback(request, env, config)
   if (path === '/api/admin/config') return handleAdminConfig(request, env, config)
@@ -1791,6 +1952,7 @@ async function routeApi(request, env) {
   if (path === '/api/profile/signature' && ['GET', 'PUT'].includes(request.method)) return handleMailSignature(request, env, config)
   if (path === '/api/google/gmail/images' && request.method === 'GET') return handleGmailImages(request, env, config)
   if (path === '/api/google/gmail/inbox' && request.method === 'GET') return handleGmailInbox(request, env, config)
+  if (path === '/api/google/gmail/changes' && request.method === 'GET') return handleGmailChanges(request, env, config)
   if (path === '/api/communication-journal' && ['GET', 'POST'].includes(request.method)) return handleCommunicationJournal(request, env, config, {
     json: apiJson, requireUser, currentMembership, allowed: rolePermissionAllowed,
     getGoogleTokens: googleTokens, googleFetch, normalize: normalizeGmailMessage, admin: supabaseAdmin,
@@ -1825,6 +1987,7 @@ async function routeApi(request, env) {
   if (path === '/api/google/drive/project-folder' && ['GET', 'DELETE'].includes(request.method)) return handleDriveProjectFolderRead(request, env, config)
   if (path === '/api/google/drive/project-folder' && request.method === 'POST') return handleDriveProjectFolder(request, env, config)
   if (path === '/api/google/drive/files' && request.method === 'GET') return handleDriveFiles(request, env, config)
+  if (path === '/api/google/drive/download' && request.method === 'GET') return handleDriveDownload(request,env,config)
   if (path === '/api/google/drive/rename' && request.method === 'PATCH') return handleDriveRename(request, env, config)
   if (path === '/api/google/drive/sharing' && ['GET','POST','DELETE'].includes(request.method)) return handleDriveSharing(request, env, config)
   if (path === '/api/google/drive/category' && request.method === 'POST') return handleDriveCategory(request, env, config)
@@ -1889,6 +2052,8 @@ export default {
         // Task delivery still runs every five minutes. Each KV list queue runs far less
         // frequently, and a failed integration must not stop the other queues.
         if (jobs.tasks) {
+          try { if (cleanString(env.SUPABASE_SECRET_KEY)) { const admin=supabaseAdmin(env,config); await runTaskDeliveries(admin,taskDeliveryDependencies(env,config,admin)) } }
+          catch { console.error('Explicit task delivery queue temporarily unavailable') }
           try { await deliverBackgroundTaskNotifications(env, config) }
           catch { console.error('Task outbox temporarily unavailable') }
         }

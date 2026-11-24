@@ -1,9 +1,10 @@
+import { taskDeadlineFields, isTaskOverdue } from '../lib/taskTime'
 import { useMemo, useState, type FormEvent } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, CircleDollarSign, FileSpreadsheet, ListChecks, Plus, Search, Sparkles, Upload, UsersRound } from 'lucide-react'
 import type { Contact, Deal, DealStage, Quote, Task, TeamMember, Workspace } from '../types'
 import { integrationsApi } from '../lib/api'
 import { ContactTags, ContactFields, contactFormDetails } from './ContactFields'
-import { appendUniqueContacts, appendUniqueTasks, mapContactImportRows, readImportRows, validateImportFile, resolveTaskProjectReference } from '../lib/imports'
+import { appendUniqueContacts, planProjectContactImport, appendUniqueTasks, mapContactImportRows, readImportRows, validateImportFile, resolveTaskProjectReference } from '../lib/imports'
 import { downloadTaskImportSample, downloadTaskImportExcel } from '../lib/importSample'
 import { Chip, EmptyState, Field, Modal, dateLabel, money, nowIso, uid } from './common'
 
@@ -109,7 +110,7 @@ export function ImportCenter({ workspace, setWorkspace, canImport }: { workspace
             description: String(row['הערות'] || row.notes || ''),
             status, priority: 'רגילה',
             startDate: String(row['תאריך התחלה'] || '') || undefined,
-            dueDate: String(row['תאריך סיום'] || '') || undefined,
+            ...taskDeadlineFields(String(row['תאריך סיום'] || ''),String(row['שעת יעד'] || ''),workspace.settings.timeZone),
             followUpDate: String(row['מועד מעקב'] || '') || undefined,
             emailTo: String(row['מייל'] || '') || undefined, custom: {},
             order: workspace.tasks.length + index + 1, createdAt: nowIso(),
@@ -140,12 +141,12 @@ export function ImportCenter({ workspace, setWorkspace, canImport }: { workspace
       .finally(() => setBusy(false))
   }
 
-  const preview = pending ? appendUniqueContacts(workspace.contacts, pending.contacts) : null
+  const preview = pending ? planProjectContactImport(workspace.contacts, workspace.projects, pending.contacts) : null
   const taskPreview = pendingTasks ? appendUniqueTasks(workspace.tasks, pendingTasks.tasks) : null
 
   return <div className="import-grid">
     {!canImport && <div className="info-banner"><FileSpreadsheet /> קיימת הרשאת צפייה בלבד. כדי לייבא קבצים נדרשת גם הרשאת הוספה.</div>}
-    <section className="card import-card"><span><UsersRound /></span><h2>ייבוא לקוחות</h2><p>Excel או CSV, כולל רשימות עורכי דין ואנשי קשר. הכותרות מזוהות אוטומטית גם אחרי שורות כותרת. ניתן לבחור כמה קבצים יחד.</p><label className="upload-button" aria-disabled={!canImport}><Upload /> בחירת קובץ<input disabled={!canImport || busy} aria-label="ייבוא קובץ לקוחות" multiple type="file" accept=".xlsx,.xls,.csv" onChange={(e) => onPick(e, 'contacts')} /></label></section>
+    <section className="card import-card"><button type="button" className="secondary" disabled={!canImport || busy} onClick={() => setPending({contacts:workspace.contacts,files:['בדיקת הפניות פרויקט באנשי קשר קיימים']})}>בדיקה ותיקון שיוכי פרויקטים קיימים</button><span><UsersRound /></span><h2>ייבוא לקוחות</h2><p>Excel או CSV, כולל רשימות עורכי דין ואנשי קשר. הכותרות מזוהות אוטומטית גם אחרי שורות כותרת. ניתן לבחור כמה קבצים יחד.</p><label className="upload-button" aria-disabled={!canImport}><Upload /> בחירת קובץ<input disabled={!canImport || busy} aria-label="ייבוא קובץ לקוחות" multiple type="file" accept=".xlsx,.xls,.csv" onChange={(e) => onPick(e, 'contacts')} /></label></section>
     <section className="card import-card"><span><ListChecks /></span><h2>ייבוא משימות</h2><p>1. הורידו דוגמה ומלאו את המשימות. 2. בחרו קובץ. 3. בדקו את התצוגה המקדימה ואשרו את הייבוא.</p>
       <label>פרויקט לדוגמה<select aria-label="פרויקט לדוגמה" value={sampleProjectId} onChange={event => setSampleProjectId(event.target.value)}><option value="">ללא שיוך לפרויקט</option>{workspace.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
       <button type="button" className="secondary" onClick={() => downloadTaskImportSample(sampleProjectId)}>הורדת CSV לדוגמה בעברית</button>
@@ -158,7 +159,7 @@ export function ImportCenter({ workspace, setWorkspace, canImport }: { workspace
       <p>לאחר הייבוא המתינו לאישור השמירה. המשימות יופיעו במסך “משימות” ובתוך הפרויקט ששויך. <a href="/samples/rameng-task-import-he.csv" download>דוגמה כללית ללא פרויקט</a></p>
     </section>
     {busy && <div className="info-banner" role="status">קורא את הקבצים...</div>}
-    {pending && preview && <Modal wide title="תצוגה מקדימה של ייבוא לקוחות" onClose={() => setPending(null)}><p>{pending.files.join(', ')}</p><p>{preview.added} אנשי קשר חדשים · {preview.skipped} כפילויות ידולגו</p><p>פרטי התפקיד, החברה, הטלפונים, הכתובת והעמודות הנוספות יישמרו בכרטיס הלקוח. שמות פרויקטים נשמרים כהפניות ללא יצירת פרויקטים.</p><div className="table-scroll"><table className="data-table"><thead><tr><th>שם</th><th>חברה</th><th>תפקיד</th><th>טלפון</th><th>נייד</th><th>מייל</th></tr></thead><tbody>{pending.contacts.slice(0, 10).map((contact) => <tr key={contact.id}><td>{contact.name}</td><td>{contact.company}</td><td>{contact.role}</td><td dir="ltr">{contact.phone}</td><td dir="ltr">{contact.mobile}</td><td>{contact.email}</td></tr>)}</tbody></table></div>{pending.contacts.length > 10 && <p>מוצגות 10 הרשומות הראשונות מתוך {pending.contacts.length}.</p>}<div className="form-actions"><button type="button" className="secondary" onClick={() => setPending(null)}>ביטול</button><button type="button" className="primary" disabled={!canImport || !preview.added} onClick={() => { if (!canImport) return; setWorkspace((current) => ({ ...current, contacts: appendUniqueContacts(current.contacts, pending.contacts).contacts })); setMessage(`יובאו ${preview.added} לקוחות; דולגו ${preview.skipped} כפילויות`); setPending(null) }}>ייבוא {preview.added} לקוחות</button></div></Modal>}
+    {pending && preview && <Modal wide title="תצוגה מקדימה של ייבוא לקוחות" onClose={() => setPending(null)}><p>{pending.files.join(', ')}</p><p>{preview.added} אנשי קשר חדשים · {preview.matched} אנשי קשר קיימים · {preview.associations} שיוכים חדשים לפרויקטים</p><p>פרטי התפקיד, החברה, הטלפונים, הכתובת והעמודות הנוספות יישמרו בכרטיס הלקוח. קישורים נוצרים רק לפרויקט קיים עם שם חד-משמעי. פרטים קיימים אינם נדרסים.</p><div className="table-scroll"><table className="data-table"><thead><tr><th>שם</th><th>חברה</th><th>תפקיד</th><th>טלפון</th><th>נייד</th><th>מייל</th></tr></thead><tbody>{pending.contacts.slice(0, 10).map((contact) => <tr key={contact.id}><td>{contact.name}</td><td>{contact.company}</td><td>{contact.role}</td><td dir="ltr">{contact.phone}</td><td dir="ltr">{contact.mobile}</td><td>{contact.email}</td></tr>)}</tbody></table></div>{preview.issues.length > 0 && <div role="status"><h3>הפניות הדורשות בדיקה — לא ישויכו</h3>{preview.issues.map((issue,index) => <p key={index}>{issue.contact} · {issue.reference} · {issue.reason}</p>)}</div>}{pending.contacts.length > 10 && <p>מוצגות 10 הרשומות הראשונות מתוך {pending.contacts.length}.</p>}<div className="form-actions"><button type="button" className="secondary" onClick={() => setPending(null)}>ביטול</button><button type="button" className="primary" disabled={!canImport || (!preview.added && !preview.associations)} onClick={() => { if (!canImport) return; setWorkspace(current => { const result = planProjectContactImport(current.contacts,current.projects,pending.contacts); return {...current,contacts:result.contacts,projects:result.projects} }); setMessage(`יובאו ${preview.added} אנשי קשר ונוספו ${preview.associations} שיוכים לפרויקטים`); setPending(null) }}>אישור ייבוא ושיוך אנשי קשר</button></div></Modal>}
     {pendingTasks && taskPreview && <Modal wide title="תצוגה מקדימה של ייבוא משימות" onClose={() => setPendingTasks(null)}>
       <p>{pendingTasks.fileName}</p>
       <p>{taskPreview.added} משימות חדשות · {taskPreview.skipped} כפילויות ידולגו</p>

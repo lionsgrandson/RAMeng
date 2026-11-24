@@ -1,6 +1,20 @@
 import type { Task } from '../types'
+import { zonedInstant } from '../../shared/deadlines.js'
+export { zonedInstant }
 
-export const taskCalendarTime = (task: Task, date: string) => (task.startDate || task.dueDate || task.followUpDate) === date ? task.scheduledTime : undefined
+export function taskDeadlineFields(date?: string, time?: string, timeZone = 'Asia/Jerusalem'): Pick<Task, 'dueDate' | 'dueTime' | 'dueAt' | 'dueTimeZone'> {
+  if (time && !date) throw new Error('יש לבחור תאריך יעד לפני שעת היעד')
+  return { dueDate: date || undefined, dueTime: time || undefined, dueAt: date && time ? zonedInstant(date, time, timeZone) : undefined, dueTimeZone: time ? timeZone : undefined }
+}
+
+export function isTaskOverdue(task: Task, now = new Date(), timeZone = 'Asia/Jerusalem') {
+  if (!task.dueDate || ['בוצע','סגור'].includes(task.status)) return false
+  if (task.dueTime) { try { return Date.parse(zonedInstant(task.dueDate, task.dueTime, task.dueTimeZone || timeZone)) < now.getTime() } catch { return false } }
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(part => [part.type,part.value]))
+  return task.dueDate < `${parts.year}-${parts.month}-${parts.day}`
+}
+
+export const taskCalendarTime = (task: Task, date: string) => task.dueDate === date && task.dueTime ? task.dueTime : (task.startDate || task.dueDate || task.followUpDate) === date ? task.scheduledTime : undefined
 
 // Scheduling is a Jerusalem wall-clock time, independent of the browser zone.
 export function jerusalemInstant(date: string, time = '09:00') {

@@ -7,13 +7,17 @@ import { fileAttachment, MAX_ATTACHMENT_BYTES, storedAttachment } from '../lib/g
 import type { Contact, FileRecord } from '../types'
 import EmailMessage, { emailAddressLabel, emailText } from './EmailMessage'
 import { dateTimeLabel, EmptyState } from './common'
+import RecipientChips from './RecipientChips'
+import { recipientList } from '../../shared/mailRecipients.js'
+import MailRewrite from './MailRewrite'
 const RichTextEditor = recoverableLazy(() => import('./RichTextEditor'))
 
-export function MailComposer({ to = '', subject = '', threadId, files = [], onSent, draftContext, projectContext, contacts = [], onBusyChange }: { onBusyChange?: (busy: boolean) => void; projectContext?: MailProjectContext; contacts?: Contact[]; draftContext?: string; to?: string; subject?: string; threadId?: string; files?: FileRecord[]; onSent?: (result: MailSendResult, to: string) => Promise<void> | void }) {
+export function MailComposer({ to = '', cc = '', subject = '', initialBody = '', threadId, files = [], onSent, draftContext, projectContext, contacts = [], onBusyChange }: { initialBody?: string; cc?: string; onBusyChange?: (busy: boolean) => void; projectContext?: MailProjectContext; contacts?: Contact[]; draftContext?: string; to?: string; subject?: string; threadId?: string; files?: FileRecord[]; onSent?: (result: MailSendResult, to: string) => Promise<void> | void }) {
   const [html, setHtml] = useState('<p></p>'); const [text, setText] = useState(''); const [signatureLoaded, setSignatureLoaded] = useState(false)
   const [attachments, setAttachments] = useState<MailAttachment[]>([])
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [sent, setSent] = useState(false)
   const [recipient, setRecipient] = useState(to); const [mailSubject, setMailSubject] = useState(subject)
+  const [copy, setCopy] = useState(cc); const [blindCopy, setBlindCopy] = useState(''); const [showCopies, setShowCopies] = useState(!!cc)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [draftStatus, setDraftStatus] = useState(''); const [minimized, setMinimized] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -42,7 +46,7 @@ export function MailComposer({ to = '', subject = '', threadId, files = [], onSe
   const ownerId = useRef('')
   const draftId = useRef(''); const queue = useRef<Promise<unknown>>(Promise.resolve())
   const snapshot = useRef<MailDraft>({ key: context, to, subject, body: '', html: '', threadId, attachments: [] })
-  snapshot.current = { key: context, to: recipient, subject: mailSubject, body: text, html, threadId, attachments, ownerId: ownerId.current }
+  snapshot.current = { key: context, to: recipient, cc: copy, bcc: blindCopy, subject: mailSubject, body: text, html, threadId, attachments, ownerId: ownerId.current }
   const persist = (force = false) => {
     if (!dirty.current || sending.current) return queue.current
     if (!force && (draftRetry.current.attempts >= 5 || Date.now() < draftRetry.current.nextAt)) return queue.current
@@ -59,14 +63,14 @@ export function MailComposer({ to = '', subject = '', threadId, files = [], onSe
     draftRetry.current = { attempts: 0, nextAt: 0 }
     void getCurrentUser().then(async (user) => { if (!user) throw new Error('Authentication required'); ownerId.current = user.id; return integrationsApi.mailDraft(context) }).then(async ({ draft }) => {
       if (!active) return
-      if (draft) { setRecipient(draft.to); setMailSubject(draft.subject); setHtml(draft.html); setText(draft.body); setAttachments(draft.attachments || []); draftId.current = draft.draftId || ''; setDraftStatus('טיוטה שמורה שוחזרה'); setSignatureLoaded(true); return }
+      if (draft) { setRecipient(draft.to); setCopy(draft.cc || ''); setBlindCopy(draft.bcc || ''); setShowCopies(!!(draft.cc || draft.bcc)); setMailSubject(draft.subject); setHtml(draft.html); setText(draft.body); setAttachments(draft.attachments || []); draftId.current = draft.draftId || ''; setDraftStatus('טיוטה שמורה שוחזרה'); setSignatureLoaded(true); return }
       const signature = await integrationsApi.mailSignature()
-      if (active && signature.enabled && signature.html) { setHtml('<p></p><p>—</p>' + signature.html); setText(new DOMParser().parseFromString(signature.html, 'text/html').body.textContent || '') }
+      if (active) { const escaped = initialBody.replace(/[&<>]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g, '<br>'); const suffix = signature.enabled && signature.html ? '<p>—</p>' + signature.html : ''; setHtml(`<p>${escaped}</p>` + suffix); setText(initialBody + (suffix ? '\n' + (new DOMParser().parseFromString(signature.html, 'text/html').body.textContent || '') : '')) }
       if (active) setSignatureLoaded(true)
     }).catch(() => { if (active) setError('לא ניתן לטעון טיוטה או חתימה. נסו לפתוח שוב לפני תחילת הכתיבה.') })
     return () => { active = false; mounted.current = false; void persist(true) }
   }, [context, loadAttempt])
-  useEffect(() => { if (!signatureLoaded || !dirty.current || busy) return; const timer = window.setTimeout(() => void persist(), 900); return () => window.clearTimeout(timer) }, [recipient, mailSubject, html, attachments, signatureLoaded, busy])
+  useEffect(() => { if (!signatureLoaded || !dirty.current || busy) return; const timer = window.setTimeout(() => void persist(), 900); return () => window.clearTimeout(timer) }, [recipient, copy, blindCopy, mailSubject, html, attachments, signatureLoaded, busy])
   useEffect(() => { const timer = window.setInterval(() => { if (document.visibilityState === 'visible' && navigator.onLine && dirty.current && !sending.current) void persist() }, 10000); return () => window.clearInterval(timer) }, [])
   const add = async (getFiles: () => Promise<MailAttachment[]>) => {
     setBusy(true); setError('')
@@ -79,7 +83,7 @@ export function MailComposer({ to = '', subject = '', threadId, files = [], onSe
     setBusy(true); setError(''); setSent(false)
     try {
       await saving; await queue.current
-      const result = await integrationsApi.sendMail({ to: recipient, subject: String(data.get('subject') || ''), body: text || (html.includes('<img') ? 'תמונה' : ''), html, threadId, attachments, draftKey: context, draftId: draftId.current, ownerId: ownerId.current, ...projectContext })
+      const result = await integrationsApi.sendMail({ to: recipient, cc: copy, bcc: blindCopy, subject: String(data.get('subject') || ''), body: text || (html.includes('<img') ? 'תמונה' : ''), html, threadId, attachments, draftKey: context, draftId: draftId.current, ownerId: ownerId.current, ...projectContext })
       // Sending succeeded even if refreshing the view fails. Never offer a resend for a refresh failure.
       dirty.current = false; draftId.current = ''; setDraftStatus(''); form.reset(); setAttachments([]); setHtml('<p></p>'); setText(''); setSent(true)
       if (result.associationSaved === false) setError('המייל נשלח, אך שמירת השיוך לפרויקט נכשלה. השתמשו בניסיון השיוך הנוסף; אין לשלוח שוב.')
@@ -92,9 +96,12 @@ export function MailComposer({ to = '', subject = '', threadId, files = [], onSe
     <small role="status">{draftStatus}</small>
     {error && <div className="error-banner" role="alert">{error}</div>}{sent && <div className="success-banner" role="status">המייל נשלח בהצלחה</div>}
     <div className="mail-compose-content" hidden={minimized}>
-    <label className="inline-control-label"><span>נמען</span><input name="to" type="email" dir="ltr" list={`mail-contacts-${ownerId.current}`} required disabled={!signatureLoaded || busy} value={recipient} onChange={(event) => { markDirty(); setRecipient(event.target.value) }} /><datalist id={`mail-contacts-${ownerId.current}`}>{contacts.filter(contact => contact.email).map(contact => <option key={contact.id} value={contact.email}>{contact.name}</option>)}</datalist><small>אפשר להזין כל כתובת מייל, גם ללא איש קשר במערכת</small></label>
+    <RecipientChips label="נמען" name="to" value={recipient} required disabled={!signatureLoaded || busy} contacts={contacts} excluded={[...recipientList(copy), ...recipientList(blindCopy)]} onChange={value => { markDirty(); setRecipient(value) }} />
+    <button type="button" className="secondary" aria-expanded={showCopies} onClick={() => setShowCopies(value => !value)}>עותק / עותק מוסתר</button>
+    {showCopies && <><RecipientChips label="עותק (CC)" name="cc" value={copy} disabled={!signatureLoaded || busy} contacts={contacts} excluded={[...recipientList(recipient), ...recipientList(blindCopy)]} onChange={value => { markDirty(); setCopy(value) }} /><RecipientChips label="עותק מוסתר (BCC)" name="bcc" value={blindCopy} disabled={!signatureLoaded || busy} contacts={contacts} excluded={[...recipientList(recipient), ...recipientList(copy)]} onChange={value => { markDirty(); setBlindCopy(value) }} /></>}
     <label className="inline-control-label"><span>נושא</span><input name="subject" required disabled={!signatureLoaded || busy} value={mailSubject} onChange={(event) => { markDirty(); setMailSubject(event.target.value) }} /></label>
     <div className="mail-body-label"><strong>תוכן ההודעה</strong><Suspense fallback={<p>טוען עורך...</p>}><RichTextEditor label="תוכן ההודעה" value={html} disabled={busy || !signatureLoaded} onChange={(html, text) => { markDirty(); setHtml(html); setText(text) }} /></Suspense></div>
+    <MailRewrite text={text} disabled={busy || !signatureLoaded} onApply={value => { markDirty(); setText(value); setHtml('<p>' + value.replace(/[&<>]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g, '<br>') + '</p>') }} />
     <div className="attachment-controls"><label className="secondary file-label"><Paperclip /> צירוף קבצים<input aria-label="צירוף קבצים למייל" type="file" multiple disabled={busy} onChange={(event) => { const selected = Array.from(event.target.files || []); event.target.value = ''; void add(() => Promise.all(selected.map((file) => fileAttachment(file, file.name)))) }} /></label>
     {files.length > 0 && <label className="inline-control-label"><span>קובץ מהמערכת</span><select disabled={busy} defaultValue="" onChange={(event) => { const file = files.find((item) => item.id === event.target.value); event.target.value = ''; if (file) void add(async () => [await storedAttachment(file)]) }}><option value="">בחירת קובץ לצירוף</option>{files.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}</select></label>}<small>עד 10 קבצים, 18 MB בסך הכול</small></div>
     <div className="attachment-list">{attachments.map((file, index) => <span key={`${index}-${file.name}`}>{file.name}<button type="button" className="icon-btn" aria-label={`הסרת קובץ מצורף ${file.name}`} disabled={busy} onClick={() => { markDirty(); setAttachments((current) => current.filter((_, i) => i !== index)) }}><X /></button></span>)}</div>

@@ -34,7 +34,7 @@ update public.workspace_state set version=0 where org_id='20000000-0000-0000-000
 set local role authenticated;
 select public.save_workspace_state('20000000-0000-0000-0000-000000000001',jsonb_set((select data from public.get_workspace_state('20000000-0000-0000-0000-000000000001')),'{tasks,0,assigneeId}','"10000000-0000-0000-0000-000000000002"'),0);
 select pg_temp.assert_true((select count(*)=1 from public.task_notifications),'assignment creates one notification');
-select pg_temp.assert_true((select bool_and(background_ready) from public.task_notifications),'new assignments opt into background outbox delivery');
+select pg_temp.assert_true((select bool_and(not background_ready) from public.task_notifications),'assignments remain internal without opting into mail delivery');
 select public.save_workspace_state('20000000-0000-0000-0000-000000000001',jsonb_set((select data from public.get_workspace_state('20000000-0000-0000-0000-000000000001')),'{meetingSummaries}','[{"id":"meeting","projectId":"p1","taskIds":["assigned"],"notes":"הערה ידנית"}]'),1);
 select pg_temp.assert_true((select count(*)=1 from public.task_notifications),'unrelated save does not duplicate notification');
 savepoint container_deletion;
@@ -50,7 +50,7 @@ select pg_temp.assert_true((select data#>>'{meetingSummaries,0,notes}'='הערה
 rollback to linked_task_deletion;
 savepoint unscoped_notification;
 select public.save_workspace_state('20000000-0000-0000-0000-000000000001',jsonb_set((select data from public.get_workspace_state('20000000-0000-0000-0000-000000000001')),'{tasks}',(select data->'tasks' from public.get_workspace_state('20000000-0000-0000-0000-000000000001')) || '[{"id":"standalone","title":"משימה כללית","status":"בטיפול","assigneeId":"10000000-0000-0000-0000-000000000001"}]'),2);
-select pg_temp.assert_true((select count(*)=1 from public.task_notifications where task_id='standalone' and state='pending'),'standalone task notification remains pending');
+select pg_temp.assert_true((select count(*)=1 from public.task_notifications where task_id='standalone' and state='cancelled'),'standalone assignment stays internal');
 select public.save_workspace_state('20000000-0000-0000-0000-000000000001',(select data from public.get_workspace_state('20000000-0000-0000-0000-000000000001')),3);
 select pg_temp.assert_true((select count(*)=1 from public.task_notifications where task_id='standalone'),'standalone assignment does not duplicate on unrelated saves');
 rollback to unscoped_notification;

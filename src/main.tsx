@@ -8,6 +8,7 @@ import './layoutFixes.css'
 import './calendarEmphasis.css'
 import './reportPrint.css'
 import './checklist.css'
+import './feedback.css'
 
 installAssetRecovery()
 createRoot(document.getElementById('root')!).render(

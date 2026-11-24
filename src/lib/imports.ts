@@ -12,6 +12,7 @@ const taskAliases: Record<string, string[]> = {
   'תאריך סיום': ['תאריך סיום', 'תאריך יעד', 'due date', 'duedate'],
   'מועד מעקב': ['מועד מעקב', 'follow up date', 'followupdate'],
   'מייל': ['מייל', 'email', 'emailto'],
+  'שעת יעד': ['שעת יעד', 'duetime', 'due time'],
 }
 
 export function validateImportFile(file: { name: string; size: number }) {
@@ -65,6 +66,31 @@ export function appendUniqueContacts(existing: Contact[], incoming: Contact[]): 
   return { contacts: [...existing, ...added], added: added.length, skipped: incoming.length - added.length }
 }
 
+/** Preview and application share the same deterministic matching rules. Ambiguous
+ * identities and project names are reported, never guessed or overwritten. */
+export function planProjectContactImport(existing: Contact[], projects: Project[], incoming: Contact[]) {
+  const normalize = (value?: string) => cleanText(value).normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase()
+  const phone = (value?: string) => cleanText(value).replace(/[^\d]/g,'').replace(/^972/,'0')
+  const contacts = [...existing]; const nextProjects = projects.map(project => ({...project,contactIds:[...(project.contactIds || [])]}))
+  const issues: {contact: string; reference: string; reason: string}[] = []; let added = 0; let matched = 0; let associations = 0
+  for (const source of incoming) {
+    const matches = contacts.filter(contact => source.email && contact.email ? normalize(contact.email) === normalize(source.email) : normalize(contact.name) === normalize(source.name) && normalize(contact.company) === normalize(source.company) && ((phone(source.phone || source.mobile) && phone(contact.phone || contact.mobile) === phone(source.phone || source.mobile)) || JSON.stringify(contact.importDetails || {}) === JSON.stringify(source.importDetails || {}) && normalize(contact.projectReferences) === normalize(source.projectReferences)))
+    if (matches.length > 1) { issues.push({contact:source.name,reference:source.email || '',reason:'נמצאו מספר אנשי קשר תואמים'}); continue }
+    const contact = matches[0] || source
+    if (!matches.length) { contacts.push(source); added++ } else matched++
+    const raw = cleanText(source.projectReferences)
+    if (!raw) continue
+    const exact = projects.filter(project => normalize(project.name) === normalize(raw) || project.id === raw)
+    const references = exact.length ? [raw] : raw.split(/[;,|\n]+/).map(value => value.trim()).filter(Boolean)
+    for (const reference of references) {
+      const targets = nextProjects.filter(project => normalize(project.name) === normalize(reference) || project.id === reference)
+      if (targets.length !== 1) { issues.push({contact:source.name,reference,reason:targets.length ? 'שם פרויקט אינו חד-משמעי' : 'הפרויקט לא נמצא'}); continue }
+      if (!targets[0].contactIds.includes(contact.id) && !targets[0].clientIds.includes(contact.id)) { targets[0].contactIds.push(contact.id); associations++ }
+    }
+  }
+  return { contacts, projects:nextProjects, added, matched, associations, issues }
+}
+
 
 /** Resolve only unambiguous existing projects; never silently attach a task to the wrong site. */
 export function resolveTaskProjectReference(projects: Pick<Project, 'id' | 'name'>[], reference: unknown): string | undefined {
@@ -82,7 +108,7 @@ export function appendUniqueTasks(existing: Task[], incoming: Task[]): { tasks: 
   const normalized = (value: unknown) => cleanText(value).replace(/\s+/g, ' ').toLocaleLowerCase()
   const identity = (task: Task) => JSON.stringify([
     normalized(task.projectId), normalized(task.title), normalized(task.description),
-    normalized(task.startDate), normalized(task.dueDate), normalized(task.followUpDate),
+    normalized(task.startDate), normalized(task.dueDate), normalized(task.dueTime), normalized(task.followUpDate),
     normalized(task.emailTo),
   ])
   const seen = new Set(existing.map(identity))

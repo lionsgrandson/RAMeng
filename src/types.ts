@@ -70,11 +70,16 @@ export interface Task {
   description?: string
   categoryIds?: ID[]
   assigneeId?: ID
+  externalContactId?: ID
+  externalDescription?: string
   status: string
   priority: Priority
   startDate?: string
   scheduledTime?: string
   dueDate?: string
+  dueTime?: string
+  dueAt?: string
+  dueTimeZone?: string
   followUpDate?: string
   emailTo?: string
   gmailThreadId?: string
@@ -243,6 +248,7 @@ export interface ClientNote {
 }
 
 export interface AppSettings {
+  timeZone?: string
   organizationName: string
   organizationShortName: string
   phone: string
