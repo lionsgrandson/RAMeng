@@ -408,9 +408,6 @@ export default function App() {
         try {
           const result = await saveOrganizationWorkspace(orgId, user.id, snapshot, workspaceVersionRef.current)
           workspaceVersionRef.current = result.version
-          const previousTasks = (JSON.parse(lastSavedSnapshotRef.current || '{}') as Partial<Workspace>).tasks || []
-          const assigned = snapshot.tasks.some(task => task.assigneeId && !previousTasks.some(old => old.id === task.id && old.assigneeId === task.assigneeId && old.projectId === task.projectId))
-          if (assigned && permissions.communication.create && orgId !== 'local') void integrationsApi.sendTaskNotifications(orgId).then(result => { if (result.failed) setPermissionNotice('המשימות נשמרו, אך חלק מהתראות המייל לא נשלחו. פרטי השליחה מופיעים באזור המשימות.'); }).catch(e => setPermissionNotice(`המשימות נשמרו. שליחת התראות המייל נכשלה: ${e.message}`))
           lastSavedSnapshotRef.current = serialized
           pendingSaveSnapshotRef.current = ''
           if (revision === localRevisionRef.current) {
