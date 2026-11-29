@@ -101,6 +101,7 @@ export interface CalendarEvent {
   end?: string
   location?: string
   notes?: string
+  googleProjectLinked?: boolean
   googleTaskManaged?: boolean
   googleEtag?: string
   googleEditable?: boolean

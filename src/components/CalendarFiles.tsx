@@ -18,11 +18,11 @@ import { Chip, EmptyState, Field, Modal, StoredFileLink, PdfReaderButton, dateTi
 // Google metadata stays in the caller's personal display state. Shared records
 // retain their project/task links without hiding their matching Google event.
 export function mergeCalendarEvents(shared: CalendarEvent[], personal: CalendarEvent[]) {
-  const sameEvent = (left: CalendarEvent, right: CalendarEvent) => right.googleLocalEventId ? left.id === right.googleLocalEventId : left.title === right.title && Date.parse(left.start) === Date.parse(right.start)
+  const sameEvent = (left: CalendarEvent, right: CalendarEvent) => right.googleLocalEventId ? left.id === right.googleLocalEventId : !right.googleProjectLinked && left.title === right.title && Date.parse(left.start) === Date.parse(right.start)
   return [...shared.map(item => {
     const google = personal.find(candidate => sameEvent(item, candidate))
     return google ? { ...item, ...(google.googleLocalEventId ? { title: google.title, start: google.start, end: google.end, location: google.location, notes: google.notes } : {}), googleEventId: google.googleEventId, googleHtmlLink: google.googleHtmlLink, googleEtag: google.googleEtag, googleEditable: google.googleEditable, googleLocalEventId: google.googleLocalEventId } : item
-  }), ...personal.filter(item => !shared.some(candidate => sameEvent(item, candidate)))]
+  }), ...personal.filter(item => !shared.some(candidate => sameEvent(candidate, item)))]
 }
 
 export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask, startCreating = false, canEdit = true, permissions }: { orgId: string; workspace: Workspace; setWorkspace: React.Dispatch<React.SetStateAction<Workspace>>; onProject?: (id: string) => void; onTask?: (id: string) => void; startCreating?: boolean; canEdit?: boolean; permissions?: AreaPermissions }) {
@@ -62,7 +62,7 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
       const to = new Date(new Date().setUTCHours(0, 0, 0, 0) + 180 * 86400000).toISOString()
       const { items, partial } = await integrationsApi.calendarEvents(from, to, force, orgId)
       if (partial) setError('מוצגים עד 2,500 אירועי Google בטווח הנוכחי. פתחו את היומן ב-Google להצגת השאר.')
-      setPersonalEvents(items.map((item) => ({ id: `google-${item.id}`, projectId:item.sourceOrgId === orgId ? item.sourceProjectId || undefined : undefined, taskId: item.sourceOrgId === orgId ? item.sourceTaskId : undefined, googleTaskManaged: !!item.sourceTaskId && item.sourceOrgId === orgId, title: item.summary, start: item.start, end: item.end, location: item.location, googleEventId: item.id, googleHtmlLink: item.htmlLink, googleEtag: item.etag, googleEditable: item.editable && (!item.sourceOrgId || item.sourceOrgId === orgId), googleLocalEventId: item.sourceOrgId === orgId ? item.localEventId : undefined, notes: item.description })))
+      setPersonalEvents(items.map((item) => ({ id: `google-${item.id}`, googleProjectLinked:item.projectLinkExplicit, projectId:item.sourceOrgId === orgId ? item.sourceProjectId || undefined : undefined, taskId: item.sourceOrgId === orgId ? item.sourceTaskId : undefined, googleTaskManaged: !!item.sourceTaskId && item.sourceOrgId === orgId, title: item.summary, start: item.start, end: item.end, location: item.location, googleEventId: item.id, googleHtmlLink: item.htmlLink, googleEtag: item.etag, googleEditable: item.editable && (!item.sourceOrgId || item.sourceOrgId === orgId), googleLocalEventId: item.sourceOrgId === orgId ? item.localEventId : undefined, notes: item.description })))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'שגיאת סנכרון')
     } finally {
@@ -230,7 +230,7 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
           await sync(true)
         } else if (linkingEvent.googleEventId) {
           await integrationsApi.linkCalendarProject({orgId,id:linkingEvent.googleEventId,projectId:linkProjectId})
-          setPersonalEvents(current=>current.map(item=>item.googleEventId===linkingEvent.googleEventId?{...item,projectId:linkProjectId || undefined}:item))
+          setPersonalEvents(current=>current.map(item=>item.googleEventId===linkingEvent.googleEventId?{...item,projectId:linkProjectId || undefined,googleProjectLinked:true}:item))
         }
         setLinkingEvent(null);setMutationMessage('שיוך האירוע לפרויקט נשמר.');window.dispatchEvent(new Event('rameng-google-synced'))
       } catch(error){setError(error instanceof Error?error.message:'שמירת השיוך נכשלה')}

@@ -137,7 +137,7 @@ export interface GmailApiMessage { cc?: string; attachments?: { id: string; name
 export interface MailAttachment { name: string; type: string; data: string }
 export interface GmailThreadSummary { unread?: boolean; incoming?: boolean; id: string; subject: string; from: string; to: string; date: string; snippet: string }
 export interface DriveSettings { autoFiles: boolean; autoReports: boolean }
-export interface GoogleCalendarEvent { sourceProjectId?: string; calendarId?: string; googleEventId?: string; sourceTaskId?: string; etag?: string; editable?: boolean; description?: string; localEventId?: string; sourceOrgId?: string; id: string; summary: string; start: string; end?: string; htmlLink?: string; location?: string }
+export interface GoogleCalendarEvent { projectLinkExplicit?: boolean; sourceProjectId?: string; calendarId?: string; googleEventId?: string; sourceTaskId?: string; etag?: string; editable?: boolean; description?: string; localEventId?: string; sourceOrgId?: string; id: string; summary: string; start: string; end?: string; htmlLink?: string; location?: string }
 export interface GoogleDriveFile { id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string }
 export interface IntegrationStatus {
   google: { configured: boolean; connected: boolean | null; email?: string; state?: 'connected' | 'disconnected' | 'temporarily_unavailable' | 'reconnect_required' | 'configuration_error'; reason?: string; synchronization?: 'unchecked' | 'delayed' }

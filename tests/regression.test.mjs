@@ -132,6 +132,12 @@ test('calendar merge keeps private Google metadata for source filters and dedupl
   assert.equal(merged[0].googleHtmlLink, personal[0].googleHtmlLink)
   assert.equal(shared[0].googleEventId, undefined)
   assert.deepEqual(mergeCalendarEvents(shared, []), shared)
+  // A deliberate personal association has identity beyond a coincident title/time.
+  const explicit={...personal[0],projectId:'another-project',googleProjectLinked:true}
+  const distinct=mergeCalendarEvents(shared,[explicit])
+  assert.equal(distinct.length,2);assert.equal(distinct[0].projectId,'project');assert.equal(distinct[1].projectId,'another-project')
+  assert.equal(shared[0].projectId,'project')
+  assert.equal(mergeCalendarEvents(shared,[{...explicit,projectId:undefined}]).length,2)
 })
 
 test('daily Google cache is private, expires after 24 hours and manual refresh bypasses it', async () => {

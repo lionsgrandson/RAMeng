@@ -35,6 +35,7 @@ export async function saveCalendarProjectLink(request, env, config, deps) {
   const event = await response.json(); const marker = event.extendedProperties?.private
   if (marker?.ramengOrgId && (marker.ramengOrgId !== body.orgId || marker.ramengOwnerId !== user.id)) throw Object.assign(new Error('האירוע שייך לארגון או לחשבון אחר'),{status:403})
   if (marker?.ramengTaskSync || workspace.events?.some(item=>item.id===marker?.ramengLocalEventId && item.taskId)) throw Object.assign(new Error('שיוך אירוע של משימה מתעדכן דרך המשימה עצמה.'),{status:409})
+  if (workspace.events?.some(item=>item.id===marker?.ramengLocalEventId)) throw Object.assign(new Error('יש לעדכן את שיוך אירוע המערכת מתוך היומן במערכת.'),{status:409})
   await env.CONFIG.put(key(user.id,body.orgId,calendarId,body.id),JSON.stringify({orgId:body.orgId,ownerId:user.id,calendarId,id:body.id,projectId:body.projectId}))
   return deps.json(request,{ok:true,projectId:body.projectId})
 }

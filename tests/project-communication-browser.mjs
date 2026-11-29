@@ -69,6 +69,15 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('qa-calendar-project-link')),null)
   await page.goto('http://127.0.0.1:4184/#app?page=projects&project=second-project&tab=calendar');await page.locator('.contact-calendar').getByText('אירוע מקומי',{exact:true}).waitFor()
  },{route:'calendar',setup:workspace=>{workspace.events=[{id:'local',projectId:'qa-project',title:'אירוע מקומי',start}]},items:{'qa-calendar-provider':[{id:'google-local',localEventId:'local',sourceOrgId:'qa',sourceProjectId:'qa-project',summary:'אירוע מקומי',start,editable:true,etag:'etag'}]}})
+ await scenario('linking a Google event preserves an unrelated CRM event with the same title and time',async page=>{
+  const rows=page.locator('.selected-day-item').filter({has:page.getByText('פגישה באותה שעה',{exact:true})})
+  await rows.getByRole('button',{name:'שיוך לפרויקט',exact:true}).click();const form=page.getByRole('dialog',{name:'שיוך אירוע לפרויקט',exact:true})
+  await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).selectOption('second-project');await form.getByRole('button',{name:'שמירת שיוך',exact:true}).click();await form.waitFor({state:'hidden'})
+  await page.waitForFunction(()=>document.querySelectorAll('.selected-day-item').length===2)
+  assert.equal((await saved(page)).events[0].projectId,'qa-project')
+  await page.reload();await page.locator('.topbar').waitFor();await page.waitForFunction(()=>document.querySelectorAll('.selected-day-item').length===2)
+  assert.equal(await rows.count(),2);assert.equal((await saved(page)).events[0].id,'local')
+ },{route:'calendar',setup:workspace=>{workspace.events=[{id:'local',projectId:'qa-project',title:'פגישה באותה שעה',start}]},items:{'qa-calendar-provider':[{id:'private-coincident',summary:'פגישה באותה שעה',start,editable:false}]}})
  await scenario('a Google creation failure preserves the new project event and explains which save failed',async page=>{
   await page.getByRole('button',{name:'אירוע חדש בפרויקט',exact:true}).click();const form=page.getByRole('dialog',{name:'אירוע חדש בפרויקט',exact:true});await form.locator('[name=title]').fill('אירוע שנשמר מקומית');await form.locator('[name=start]').fill(today+'T14:00');await form.getByRole('button',{name:'שמירת אירוע',exact:true}).click();await form.waitFor({state:'hidden'});await save(page)
   assert.equal((await saved(page)).events[0].projectId,'qa-project');await page.getByText(/האירוע נשמר בפרויקט. Google Calendar לא עודכן/).waitFor()
