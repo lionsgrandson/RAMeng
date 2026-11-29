@@ -46,7 +46,7 @@ async function main() {
     }}
     const plan=planProjectContactImport(state.data.contacts,state.data.projects,incoming,options)
     const summary={sourceRows:incoming.length,existingContacts:state.data.contacts.length,added:plan.added,matched:plan.matched,updated:plan.updated,newProjects:plan.createdProjects,newProjectNames:plan.projects.filter(p=>!state.data.projects.some(old=>old.id===p.id)).map(p=>p.name),associations:plan.associations,withoutProject:incoming.filter(c=>!c.projectReferences).map(c=>c.name),issues:plan.issues,version:state.version}
-    await writeFile(join(directory,'import-plan.json.dpapi'),await dpapi('encrypt',Buffer.from(JSON.stringify({hash,summary,incoming,plan}))))
+    await writeFile(join(directory,`import-plan-version-${state.version}.json.dpapi`),await dpapi('encrypt',Buffer.from(JSON.stringify({hash,summary,incoming,plan}))))
     console.log(JSON.stringify(summary,null,2))
     if(plan.issues.length) throw new Error('Resolve ambiguous matches before applying')
     const repeated=planProjectContactImport(plan.contacts,plan.projects,incoming,options)
@@ -60,7 +60,7 @@ async function main() {
     assert.ok(Number(saved.data)>state.version)
     const check=await admin.from('workspace_state').select('data,version').eq('org_id',state.org_id).single()
     assert.equal(check.error,null);assert.deepEqual(check.data.data,next)
-    await writeFile(join(directory,'import-result.json.dpapi'),await dpapi('encrypt',Buffer.from(JSON.stringify({summary,version:check.data.version,verifiedAt:new Date().toISOString()}))))
+    await writeFile(join(directory,`import-result-version-${check.data.version}.json.dpapi`),await dpapi('encrypt',Buffer.from(JSON.stringify({summary,version:check.data.version,verifiedAt:new Date().toISOString()}))))
     console.log(`Verified import saved at version ${check.data.version}`)
   } finally {await server.close()}
 }
