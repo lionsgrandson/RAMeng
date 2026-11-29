@@ -68,27 +68,58 @@ export function appendUniqueContacts(existing: Contact[], incoming: Contact[]): 
 
 /** Preview and application share the same deterministic matching rules. Ambiguous
  * identities and project names are reported, never guessed or overwritten. */
-export function planProjectContactImport(existing: Contact[], projects: Project[], incoming: Contact[]) {
+export const projectReferenceKey = (value: string) => cleanText(value).normalize('NFKC').toLocaleLowerCase()
+  .replace(/["״׳']/g, '').replace(/\s+/g, ' ')
+  .replace(/\s+תא$/, ' תל אביב').replace(/\s+פת$/, ' פתח תקווה')
+  .replace(/(^|\s)ורמיזה(?=\s|$)/g, '$1וורמיזה')
+
+export function planProjectContactImport(existing: Contact[], projects: Project[], incoming: Contact[], options: { createMissingProjects?: boolean; now?: string; projectId?: (reference: string) => string; projectAliases?: Record<string, string> } = {}) {
   const normalize = (value?: string) => cleanText(value).normalize('NFKC').replace(/\s+/g,' ').toLocaleLowerCase()
   const phone = (value?: string) => cleanText(value).replace(/[^\d]/g,'').replace(/^972/,'0')
   const contacts = [...existing]; const nextProjects = projects.map(project => ({...project,contactIds:[...(project.contactIds || [])]}))
-  const issues: {contact: string; reference: string; reason: string}[] = []; let added = 0; let matched = 0; let associations = 0
+  const issues: {contact: string; reference: string; reason: string}[] = []; let added = 0; let matched = 0; let associations = 0; let createdProjects = 0; let updated = 0
+  const sourceEmailNames = new Map<string, Set<string>>()
+  for (const source of incoming) if (source.email) {
+    const key = normalize(source.email); const names = sourceEmailNames.get(key) || new Set<string>()
+    names.add(normalize(source.name)); sourceEmailNames.set(key,names)
+  }
   for (const source of incoming) {
-    const matches = contacts.filter(contact => source.email && contact.email ? normalize(contact.email) === normalize(source.email) : normalize(contact.name) === normalize(source.name) && normalize(contact.company) === normalize(source.company) && ((phone(source.phone || source.mobile) && phone(contact.phone || contact.mobile) === phone(source.phone || source.mobile)) || JSON.stringify(contact.importDetails || {}) === JSON.stringify(source.importDetails || {}) && normalize(contact.projectReferences) === normalize(source.projectReferences)))
+    const sameName = contacts.filter(contact => normalize(contact.name) === normalize(source.name) && (!source.company || !contact.company || normalize(contact.company) === normalize(source.company)))
+    let matches = sameName.length ? sameName : contacts.filter(contact => source.email && contact.email && normalize(contact.email) === normalize(source.email) && sourceEmailNames.get(normalize(source.email))?.size === 1 && (!source.company || !contact.company || normalize(contact.company) === normalize(source.company)))
+    // Historical imports can contain the same person in different professional
+    // capacities. Narrow by the original fields; do not merge or delete records.
+    for (const field of ['companyType','role','mobile','phone','projectReferences'] as const) {
+      if (matches.length < 2 || !source[field]) continue
+      const exact = matches.filter(contact => normalize(contact[field]) === normalize(source[field]))
+      if (exact.length) matches = exact
+    }
     if (matches.length > 1) { issues.push({contact:source.name,reference:source.email || '',reason:'נמצאו מספר אנשי קשר תואמים'}); continue }
-    const contact = matches[0] || source
-    if (!matches.length) { contacts.push(source); added++ } else matched++
+    let contact = matches[0] || source
+    if (!matches.length) { contacts.push(source); added++ } else {
+      matched++
+      const filled = { ...contact }
+      for (const key of ['company','phone','mobile','email','role','companyType','address','developer','additionalContact','notes','projectReferences'] as const) if (!cleanText(filled[key]) && source[key]) filled[key] = source[key]
+      if (Object.keys(source.importDetails || {}).length) filled.importDetails = {...source.importDetails,...contact.importDetails}
+      if (JSON.stringify(filled) !== JSON.stringify(contact)) { contacts[contacts.indexOf(contact)] = filled; contact = filled; updated++ }
+    }
     const raw = cleanText(source.projectReferences)
     if (!raw) continue
-    const exact = projects.filter(project => normalize(project.name) === normalize(raw) || project.id === raw)
+    const exact = nextProjects.filter(project => projectReferenceKey(project.name) === projectReferenceKey(raw) || project.id === raw)
     const references = exact.length ? [raw] : raw.split(/[;,|\n]+/).map(value => value.trim()).filter(Boolean)
     for (const reference of references) {
-      const targets = nextProjects.filter(project => normalize(project.name) === normalize(reference) || project.id === reference)
+      const key = projectReferenceKey(reference)
+      const alias = options.projectAliases?.[key]
+      const targets = nextProjects.filter(project => alias ? project.id === alias : projectReferenceKey(project.name) === key || projectReferenceKey(project.address || '') === key || project.id === reference
+        || (key.endsWith(' תל אביב') && projectReferenceKey(project.name) === key.replace(/ תל אביב$/, '') && /תל.?אביב/.test(project.address)))
+      if (!targets.length && options.createMissingProjects) {
+        const project = {id:options.projectId?.(reference) || `project-${crypto.randomUUID()}`,name:reference,address:/\d/.test(reference) ? reference : 'כתובת לא צוינה בקובץ המקור',clientIds:[],contactIds:[],status:'בתכנון',progress:0,createdAt:options.now || new Date().toISOString(),notes:'נוצר מייבוא אנשי קשר; יש להשלים פרטי פרויקט לפי הצורך.'} as Project & {contactIds: string[]}
+        nextProjects.push(project); targets.push(project); createdProjects++
+      }
       if (targets.length !== 1) { issues.push({contact:source.name,reference,reason:targets.length ? 'שם פרויקט אינו חד-משמעי' : 'הפרויקט לא נמצא'}); continue }
       if (!targets[0].contactIds.includes(contact.id) && !targets[0].clientIds.includes(contact.id)) { targets[0].contactIds.push(contact.id); associations++ }
     }
   }
-  return { contacts, projects:nextProjects, added, matched, associations, issues }
+  return { contacts, projects:nextProjects, added, matched, updated, createdProjects, associations, issues }
 }
 
 

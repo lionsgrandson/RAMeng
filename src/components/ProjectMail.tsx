@@ -1,4 +1,7 @@
 import { replyRecipients } from '../lib/mailReply'
+import CreatableSelect, { textChoices } from './CreatableSelect'
+import { createTaskStatus } from '../lib/inlineChoices'
+import BusinessSelect from './BusinessSelect'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { WorkspaceSaveContext } from './WorkspaceSave'
 import { integrationsApi, type GmailApiMessage, type ProjectMailLink } from '../lib/api'
@@ -205,7 +208,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
     {!project && <nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" aria-pressed={folder === 'inbox'} disabled={composeBusy} onClick={() => { backToList(); setFolder('inbox') }}>דואר נכנס</button><button type="button" aria-pressed={folder === 'sent'} disabled={composeBusy} onClick={() => { backToList(); setFolder('sent') }}>דואר יוצא</button></nav>}
     <div className="page-action-row"><button type="button" className="secondary" aria-expanded={showJournal} onClick={() => setShowJournal(value => !value)}>יומן תקשורת ארגוני</button><button type="button" className="secondary" aria-pressed={actionableOnly} onClick={() => setActionableOnly(value => !value)}>מיילים מוצעים לטיפול (לפי מילות מפתח)</button></div>
     {actionableOnly && <p>הצעות לפי מילים בנושא ובתקציר בלבד. בדקו את ההודעה ואשרו ידנית כל משימה.</p>}
-    {showJournal && <CommunicationJournal orgId={orgId} workspace={workspace} projectId={project?.id} selectedThreadId={selected} canShare={permissions.create} />}
+    {showJournal && <CommunicationJournal setWorkspace={setWorkspace} orgId={orgId} workspace={workspace} projectId={project?.id} selectedThreadId={selected} canShare={permissions.create} />}
     {error && <div className="error-banner" role="alert">{error}</div>}{notice && <div className="success-banner" role="status">{notice}</div>}
     {retryThread && <button type="button" className="secondary" disabled={busy} onClick={() => void assign(retryThread)}>המייל נשלח — ניסיון נוסף לשמירת השיוך</button>}
     <div className="toolbar"><input aria-label="חיפוש מיילים" placeholder="חיפוש לפי שולח, נמען, נושא או תוכן" value={search} onChange={event => setSearch(event.target.value)} /><select aria-label="סינון לפי מצב קריאה" value={readFilter} onChange={event => setReadFilter(event.target.value)}><option value="all">כל ההודעות</option><option value="unread">לא נקראו</option><option value="read">נקראו</option></select><select aria-label="סינון מייל לפי מקצוע" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">כל המקצועות</option>{workspace.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select><small>{rows.length} הודעות מוצגות</small></div>
@@ -253,8 +256,8 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
         <ProfessionPicker workspace={workspace} setWorkspace={setWorkspace} projectId={draftProjectId} value={draftCategories[0] || ''} onChange={id => setDraftCategories(id ? [id] : [])} canCreate={canCreateTask} />
         <BusinessRecordPicker kind="contact" label="איש קשר חיצוני" name="externalContactId" workspace={workspace} setWorkspace={setWorkspace} projectId={draftProjectId} value={draftContact} onChange={setDraftContact} canCreate={canCreateContact} />
         <label>אחראי למשימה<select name="assigneeId" defaultValue=""><option value="">ללא אחראי</option>{workspace.team.filter(member => member.active && !member.external).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-        <label>סטטוס<select name="status">{workspace.taskStatuses.map(status => <option key={status}>{status}</option>)}</select></label>
-        <label>עדיפות למשימה<select name="priority" defaultValue="רגילה"><option>נמוכה</option><option>רגילה</option><option>גבוהה</option><option>דחופה</option></select></label><label>תאריך יעד<input type="date" name="dueDate" /></label><label>שעת יעד<input type="time" name="dueTime" /></label>
+        <label>סטטוס<CreatableSelect label="סטטוס" name="status" options={textChoices(workspace.taskStatuses)} onCreate={canCreateTask && setWorkspace ? name => {setWorkspace(current => createTaskStatus(current,name));return name} : undefined} /></label>
+        <label>עדיפות למשימה<BusinessSelect family="priority" label="עדיפות" name="priority" defaultValue="רגילה" legacy={workspace.tasks.map(task=>task.priority)} /></label><label>תאריך יעד<input type="date" name="dueDate" /></label><label>שעת יעד<input type="time" name="dueTime" /></label>
         <p>שמירה פנימית בלבד — איש הקשר לא יקבל הודעה.</p><div className="form-actions"><button type="button" className="secondary" onClick={() => setEmailDraft(null)}>ביטול</button><button type="submit" className="primary">אישור ויצירת משימה</button></div>
       </form></Modal>}
 

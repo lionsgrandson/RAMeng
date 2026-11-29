@@ -1,5 +1,6 @@
 import { integrationsApi, type MailAttachment } from './api'
 import { refreshSignedUrl } from './backend'
+import { isMissingStorageFile, MissingStorageFileError } from './storageErrors'
 import type { FileRecord, InspectionReport, Workspace } from '../types'
 
 export const MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024
@@ -19,14 +20,21 @@ export async function syncProjectFile(file: FileRecord, original?: File, automat
   return integrationsApi.uploadDrive({ projectId: file.projectId, recordId: file.id, kind: 'file', automatic, file: original ? await fileAttachment(original, original.name) : await storedAttachment(file) })
 }
 const escapeHtml = (value: unknown) => String(value || '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
-export async function reportAttachment(report: InspectionReport, workspace: Workspace): Promise<MailAttachment> {
+export async function reportAttachment(report: InspectionReport, workspace: Workspace, options: { missingPhotos?: 'placeholder' } = {}): Promise<MailAttachment> {
   const sections = await Promise.all(report.sections.map(async (section) => `<section><h2>${escapeHtml(section.title)}</h2><table><thead><tr><th>#</th><th>תיאור</th><th>סטטוס</th><th>אחראי</th><th>לטיפול</th><th>תמונות</th></tr></thead><tbody>${(await Promise.all(section.items.map(async (item, index) => {
     const photos = await Promise.all(item.photos.map(async (photo) => {
+      try {
       const url = photo.storagePath ? await refreshSignedUrl(photo.storagePath) : photo.url
-      const response = await fetch(url); if (!response.ok) throw new Error('טעינת תמונות הדוח נכשלה')
+      const response = await fetch(url)
+      if (response.status === 404) throw new MissingStorageFileError()
+      if (!response.ok) throw new Error('טעינת תמונות הדוח נכשלה')
       const file = await fileAttachment(await response.blob(), 'photo')
       if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') throw new Error('פורמט תמונה לא נתמך בדוח Drive')
       return `<figure><img src="data:${file.type};base64,${file.data}" alt="${escapeHtml(photo.caption)}"><figcaption>${escapeHtml(photo.caption)}</figcaption></figure>`
+      } catch (error) {
+        if (!isMissingStorageFile(error) || options.missingPhotos !== 'placeholder') throw error
+        return `<figure><p role="note">תמונת המקור חסרה באחסון — יש להעלות אותה מחדש בדוח במערכת.</p><figcaption>${escapeHtml(photo.caption)}</figcaption></figure>`
+      }
     }))
     return `<tr><td>${index + 1}</td><td>${escapeHtml(item.description)}</td><td>${escapeHtml(item.status)}</td><td>${escapeHtml(item.responsible)}</td><td>${escapeHtml(item.treatment)}</td><td>${photos.join('')}</td></tr>`
   }))).join('')}</tbody></table></section>`))

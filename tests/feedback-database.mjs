@@ -11,7 +11,7 @@ const bootstrap=new Client(settings);await bootstrap.connect();const database=`r
 const client=new Client(settings)
 await client.connect()
 try{
-  for(const file of ['tests/db-bootstrap.sql','supabase/setup.sql',...(await readdir('supabase/migrations')).filter(name=>name.endsWith('.sql')).sort().map(name=>`supabase/migrations/${name}`),'tests/project-workflows.sql','tests/final-qa-workflows.sql','tests/document-layouts.sql','tests/feedback-workflows.sql']){
+  for(const file of ['tests/db-bootstrap.sql','supabase/setup.sql',...(await readdir('supabase/migrations')).filter(name=>name.endsWith('.sql')).sort().map(name=>`supabase/migrations/${name}`),'tests/project-workflows.sql','tests/final-qa-workflows.sql','tests/document-layouts.sql','tests/business-options.sql','tests/feedback-workflows.sql']){
     const sql=(await readFile(file,'utf8')).replace(/^\\echo.*$/gm,'')
     try{await client.query(sql);console.log(`PASS ${file}`)}catch(error){console.error(`FAIL ${file}: ${error.message}`);throw error}
   }

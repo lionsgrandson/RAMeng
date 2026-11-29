@@ -13,7 +13,9 @@ export function normalizeContactCategories<T extends Pick<Contact, 'role' | 'com
     role ||= inferred
     return false
   })
-  if (roles[companyType] && (!role || role === roles[companyType])) { role ||= roles[companyType]; companyType = '' }
+  // The source's company type is independent of a person's role. Keep it even
+  // when both use the same label; imports and later saves must retain this data.
+  if (!role && roles[companyType]) role = roles[companyType]
   if (role === originalRole && companyType === (contact.companyType || '') && JSON.stringify(tags) === JSON.stringify(originalTags)) return contact
   // Keep the source values for reversibility; never overwrite an existing backup.
   return { ...contact, role, companyType, tags, importDetails: { ...contact.importDetails, 'סיווג מקורי לפני נרמול': contact.importDetails?.['סיווג מקורי לפני נרמול'] || JSON.stringify({ role: originalRole, companyType: contact.companyType || '', tags: originalTags }) } }

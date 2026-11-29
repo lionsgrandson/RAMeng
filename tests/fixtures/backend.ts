@@ -1,4 +1,5 @@
 import { cloneWorkspace } from '/src/seed'
+import { MissingStorageFileError } from '/src/lib/storageErrors'
 const params = new URLSearchParams(location.search)
 const role = params.get('qaRole') || 'developer'
 const taskCount = params.has('qaTasks') ? Math.min(500, Math.max(0, Number(params.get('qaTasks')) || 0)) : null
@@ -62,7 +63,7 @@ export async function uploadFile(_org: string, _project: string, file: File) {
   const url = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file) })
   return { url, path: '' }
 }
-export const refreshSignedUrl = async () => ''
+export const refreshSignedUrl = async (path: string) => { if (path === 'qa-missing-source') throw new MissingStorageFileError(); return '' }
 
 export const readWorkspaceState = async () => { const raw = localStorage.getItem(key); return raw ? { workspace: JSON.parse(raw), version: Number(localStorage.getItem(versionKey) || 0) } : null }
 
@@ -90,4 +91,15 @@ export async function captureReportSnapshot(_org: string, reportId: string) {
 
 export async function readReportSnapshot(_org: string, id: string) {
   return Object.keys(localStorage).filter(key => key.startsWith('qa-report-snapshots-')).flatMap(key => JSON.parse(localStorage.getItem(key) || '[]')).find(row => row.id===id)
+}
+
+export async function listBusinessOptions(_org: string) { return JSON.parse(localStorage.getItem('qa-business-options') || '[]') }
+export async function createBusinessOption(_org: string, family: string, raw: string) {
+  if (params.get('qaOptionSave') === 'error' && !localStorage.getItem('qa-option-failed')) { localStorage.setItem('qa-option-failed','1'); throw new Error('QA option save failure') }
+  const value = raw.normalize('NFC').trim().replace(/\s+/g, ' ')
+  const rows = await listBusinessOptions(_org)
+  const existing = rows.find((row: any) => row.family === family && row.value.toLowerCase() === value.toLowerCase())
+  if (existing) return existing.value
+  localStorage.setItem('qa-business-options', JSON.stringify([...rows, {family, value}]))
+  return value
 }

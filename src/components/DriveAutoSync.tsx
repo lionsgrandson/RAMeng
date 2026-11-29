@@ -34,7 +34,7 @@ export default function DriveAutoSync({ workspace, enabled, reportsAllowed, read
           if (!linked.has(report.projectId)) continue
           const key = `report:${report.id}`; const fingerprint = JSON.stringify([report, data.settings.organizationName, data.projects.find((project) => project.id === report.projectId)?.name])
           if (done.current.get(key) === fingerprint) continue
-          try { const result = await integrationsApi.uploadDrive({ projectId: report.projectId, recordId: report.id, kind: 'report', automatic: true, file: await reportAttachment(report, data) }); if (!result.skipped) done.current.set(key, fingerprint) } catch (e) { errors.push(`${report.title}: ${e instanceof Error ? e.message : 'העלאה נכשלה'}`) }
+          try { const result = await integrationsApi.uploadDrive({ projectId: report.projectId, recordId: report.id, kind: 'report', automatic: true, file: await reportAttachment(report, data, { missingPhotos: 'placeholder' }) }); if (!result.skipped) done.current.set(key, fingerprint) } catch (e) { errors.push(`${report.title}: ${e instanceof Error ? e.message : 'העלאה נכשלה'}`) }
         }
         if (active && errors.length) setError(errors.join(' · '))
       })().catch((e) => { if (active) setError(e instanceof Error ? e.message : 'סנכרון Drive נכשל') }).finally(() => { running.current = false; if (active) setBusy(false); if (rerun.current) { rerun.current = false; setAttempt((value) => value + 1) } })

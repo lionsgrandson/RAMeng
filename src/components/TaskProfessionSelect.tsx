@@ -1,9 +1,39 @@
 import type { Task, Workspace } from '../types'
-import { taskProfessionIds, withTaskProfession } from '../lib/taskProfession'
-import ProfessionPicker from './ProfessionPicker'
+import { createProfession } from '../lib/inlineChoices'
+import { taskProfessionName, withTaskProfession } from '../lib/taskProfession'
+import { uid } from './common'
+import CreatableSelect from './CreatableSelect'
 
-export default function TaskProfessionSelect({ task, workspace, setWorkspace, canCreate, disabled, onChange }: { task: Task; workspace: Workspace; setWorkspace?: React.Dispatch<React.SetStateAction<Workspace>>; canCreate?: boolean; disabled?: boolean; onChange: (task: Task) => void }) {
-  return <ProfessionPicker label={`מקצוע עבור ${task.title}`} workspace={workspace} setWorkspace={setWorkspace} projectId={task.projectId} value={taskProfessionIds(task,workspace)[0] || ''} canCreate={canCreate} disabled={disabled} onChange={id => {
-    onChange(workspace.categories.some(category => category.id === id) || !id ? withTaskProfession(task,id,workspace) : {...task,professionId:id})
-  }} />
+export default function TaskProfessionSelect({
+  task, workspace, setWorkspace, disabled, canCreate = false, canEditProject = false,
+}: {
+  task: Task
+  workspace: Workspace
+  setWorkspace: React.Dispatch<React.SetStateAction<Workspace>>
+  disabled?: boolean
+  canCreate?: boolean
+  canEditProject?: boolean
+}) {
+  const name = taskProfessionName(task, workspace)
+  const category = workspace.categories.find(item => item.name === name)
+  const options = workspace.categories.map(item => ({ value: item.name, label: item.name }))
+  if (name && !category) options.unshift({ value: name, label: name })
+  return <CreatableSelect
+    className="cell-input" label="מקצוע" ariaLabel={`מקצוע עבור ${task.title}`}
+    disabled={disabled} value={name} emptyOption={{ value: '', label: 'ללא מקצוע' }}
+    options={options}
+    onValueChange={chosen => setWorkspace(current => {
+      const id = current.categories.find(item => item.name === chosen)?.id || ''
+      return {
+        ...current,
+        tasks: current.tasks.map(item => item.id === task.id ? withTaskProfession(item, id, current) : item),
+      }
+    })}
+    onCreate={canCreate && !disabled ? name => {
+      const existing = workspace.categories.find(item => item.name.trim().toLocaleLowerCase('he-IL') === name.toLocaleLowerCase('he-IL'))
+      const id = existing?.id || uid('category')
+      setWorkspace(current => createProfession(current, name, id, canEditProject ? task.projectId : undefined))
+      return name
+    } : undefined}
+  />
 }
