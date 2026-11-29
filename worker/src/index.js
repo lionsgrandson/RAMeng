@@ -1046,7 +1046,9 @@ async function projectContactContext(request, env, config, user, url, area) {
   if (!orgId || !projectId) throw Object.assign(new Error('יש לבחור ארגון ופרויקט'),{status:400})
   const workspace=await communicationWorkspace(request,env,config,user,orgId,area)
   if (!workspace.projects?.some(project=>project.id===projectId)) throw Object.assign(new Error('הפרויקט אינו זמין בחשבון שלך'),{status:403})
-  return {orgId,projectId,workspace,emails:projectContactEmails(workspace,projectId)}
+  const connected=await googleTokens(env,user.id)
+  const ownAddress=String(connected?.email || user.email || '').trim().toLowerCase()
+  return {orgId,projectId,workspace,emails:projectContactEmails(workspace,projectId).filter(email=>email!==ownAddress)}
 }
 async function handleContactMail(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'communication', 'view')

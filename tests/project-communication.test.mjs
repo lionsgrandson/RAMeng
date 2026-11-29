@@ -6,9 +6,9 @@ import {calendarProjectReference} from '../worker/src/calendarProjectLinks.js'
 const org='40000000-0000-0000-0000-000000000001'
 const data=()=>({projects:[{id:'p',clientIds:['client'],contactIds:['consultant','client']},{id:'other',clientIds:['other']}],contacts:[{id:'client',email:'CLIENT@example.test'},{id:'consultant',email:'consultant@example.test'},{id:'other',email:'other@example.test'}],tasks:[{id:'task',projectId:'p'}],events:[{id:'local',projectId:'p'}]})
 const req=(path,body,authorized=true)=>new Request('https://qa.example.test'+path,{method:body?'PUT':'GET',headers:{'content-type':'application/json',...(authorized?{authorization:'Bearer session'}:{})},...(body?{body:JSON.stringify(body)}:{})})
-function fixture(t,provider,{workspace=data(),role='admin',permissions=null}={}){
+function fixture(t,provider,{workspace=data(),role='admin',permissions=null,mailboxEmail='owner@example.test'}={}){
  const config={supabaseUrl:'https://qa.supabase.co',supabaseAnonKey:'public',developerEmails:[]}
- const kv=new Map([['rameng:admin-config:v1',config],['rameng:google-tokens:v2:owner',{access_token:'google-owner',expires_at:Date.now()+3600000}]])
+ const kv=new Map([['rameng:admin-config:v1',config],['rameng:google-tokens:v2:owner',{access_token:'google-owner',email:mailboxEmail,expires_at:Date.now()+3600000}]])
  const writes=[];const calls=[]
  const env={CONFIG:{get:async key=>kv.get(key)||null,put:async(key,value)=>{writes.push(key);try{kv.set(key,JSON.parse(value))}catch{kv.set(key,value)}},delete:async key=>kv.delete(key),list:async({prefix})=>({keys:[...kv.keys()].filter(key=>key.startsWith(prefix)).map(name=>({name})),list_complete:true})}}
  t.mock.method(globalThis,'fetch',async(target,init={})=>{
@@ -44,6 +44,17 @@ test('project communication cannot select another organization even with a known
  for(const path of ['/api/google/gmail/contacts','/api/google/calendar/contacts'])assert.equal((await worker.fetch(req(`${path}?orgId=another&projectId=p`),env)).status,403)
  assert.equal((await worker.fetch(req('/api/google/calendar/project-link',{orgId:'another',id:'event',projectId:'p'}),env)).status,403)
  assert.equal(calls.length,0)
+})
+test('the connected mailbox owner listed as a project contact cannot match the entire mailbox or calendar',async t=>{
+ const workspace=data();workspace.contacts.push({id:'self',email:'mailbox@example.test'});workspace.projects[0].contactIds.push('self')
+ const {env}=fixture(t,url=>{
+  if(url.pathname.endsWith('/threads')){assert.doesNotMatch(url.searchParams.get('q'),/mailbox@example.test/);assert.match(url.searchParams.get('q'),/consultant@example.test/);return Response.json({threads:[]})}
+  if(url.pathname.endsWith('/calendarList'))return Response.json({items:[{id:'primary',primary:true}]})
+  return Response.json({items:[{id:'unrelated',organizer:{email:'mailbox@example.test'},start:{date:'2026-11-01'}},{id:'related',organizer:{email:'mailbox@example.test'},attendees:[{email:'consultant@example.test'}],start:{date:'2026-11-02'}},{id:'explicit',organizer:{email:'mailbox@example.test'},extendedProperties:{private:{ramengOwnerId:'owner',ramengOrgId:org,ramengProjectId:'p'}},start:{date:'2026-11-03'}}]})
+ },{workspace,mailboxEmail:'mailbox@example.test'})
+ assert.equal((await worker.fetch(req(`/api/google/gmail/contacts?orgId=${org}&projectId=p`),env)).status,200)
+ const response=await worker.fetch(req(`/api/google/calendar/contacts?orgId=${org}&projectId=p`),env)
+ assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(item=>item.googleEventId),['explicit','related'])
 })
 test('project mail and calendar deny hidden projects, hidden areas and anonymous requests before provider access',async t=>{
  for(const area of ['gmail','calendar'])for(const kind of ['missing','denied','anonymous']){
