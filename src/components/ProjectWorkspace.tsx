@@ -30,6 +30,7 @@ import AddressAutocomplete from './AddressAutocomplete'
 import ClientMultiPicker from './ClientMultiPicker'
 import { ContactCalendar } from './GoogleCommunication'
 import DriveConnection from './DriveConnection'
+import { projectContacts } from '../../shared/projectContacts'
 
 const hasHebrew = (value: string) => /[\u0590-\u05FF]/.test(value)
 const projectAddressDisplay = (address?: string) => {
@@ -227,6 +228,33 @@ export function ProjectWorkspace({ canInviteExternal = false, canCreateContacts 
 }
 
 function ProjectCalendar({ orgId, project, workspace, setWorkspace, canEdit }: { orgId: string; project: Project; workspace: Workspace; setWorkspace: React.Dispatch<React.SetStateAction<Workspace>>; canEdit: boolean }) {
+  const [addingEvent,setAddingEvent]=useState(false)
+  const [eventBusy,setEventBusy]=useState(false)
+  const eventLock=useRef(false)
+  const createProjectEvent=async (event: FormEvent<HTMLFormElement>)=>{
+    event.preventDefault()
+    if(eventLock.current)return
+    const form=new FormData(event.currentTarget)
+    try {
+      const rawStart=String(form.get('start')),rawEnd=String(form.get('end') || '')
+      const start=jerusalemInstant(rawStart.slice(0,10),rawStart.slice(11,16))
+      const end=rawEnd?jerusalemInstant(rawEnd.slice(0,10),rawEnd.slice(11,16)):undefined
+      if(end && Date.parse(end)<=Date.parse(start))throw new Error('מועד הסיום חייב להיות אחרי מועד ההתחלה')
+      const title=String(form.get('title') || '').trim()
+      if(!title)throw new Error('יש להזין כותרת לאירוע')
+      eventLock.current=true;setEventBusy(true);setError('');setReminderNotice('')
+      const item:CalendarEvent={id:uid('event'),projectId:project.id,title,start,end,location:String(form.get('location') || ''),notes:String(form.get('notes') || '')}
+      setWorkspace(current=>({...current,events:[...current.events,item]}))
+      if(form.get('google')==='on') {
+        try {
+          await integrationsApi.createCalendarEvent({orgId,projectId:project.id,localEventId:item.id,requestKey:item.id,summary:item.title,start,end,description:item.notes,location:item.location})
+          setReminderNotice('האירוע נוצר בפרויקט וב-Google Calendar שלך.');window.dispatchEvent(new Event('rameng-google-synced'))
+        }catch(error){setError(`האירוע נשמר בפרויקט. Google Calendar לא עודכן: ${error instanceof Error?error.message:'שגיאה לא ידועה'}`)}
+      }else setReminderNotice('האירוע נוצר בפרויקט.')
+      setAddingEvent(false)
+    }catch(error){setError(error instanceof Error?error.message:'יצירת האירוע נכשלה')}
+    finally{eventLock.current=false;setEventBusy(false)}
+  }
   const events = [...workspace.events.filter(event => event.projectId === project.id), ...workspace.tasks.filter(task => task.projectId === project.id).flatMap(task => [...new Set(taskCalendarDates(task).map(item => item.date))].filter(date => !workspace.events.some(event => event.taskId === task.id && jerusalemDate(event.start) === date)).map(date => ({ id: `task-date-${task.id}-${date}`, projectId: project.id, taskId: task.id, title: `${task.title} · ${taskCalendarDates(task).filter(item => item.date === date).map(item => item.label).join(' / ')} · ${task.status}`, start: jerusalemInstant(date, taskCalendarTime(task, date) || '09:00'), googleHtmlLink: undefined, location: undefined })))].sort((a, b) => a.start.localeCompare(b.start)); const [addingTask, setAddingTask] = useState(''); const [error, setError] = useState('')
   const [reminderBusy, setReminderBusy] = useState(false)
   const [reminderNotice, setReminderNotice] = useState('')
@@ -242,11 +270,11 @@ function ProjectCalendar({ orgId, project, workspace, setWorkspace, canEdit }: {
     const localEvent: CalendarEvent = { id: localId, projectId: project.id, taskId: task.id, title: task.title, start, notes: task.description }
     if (!existingReminder) { setWorkspace((current) => ({ ...current, events: [...current.events, localEvent] })) }; setAddingTask(''); setError('')
     try {
-      await integrationsApi.createCalendarEvent({ orgId, localEventId:localId, requestKey:`task-${task.id}-${start}`, summary: `${project.name}: ${task.title}`, start, description: task.description })
+      await integrationsApi.createCalendarEvent({ orgId, projectId:project.id, localEventId:localId, requestKey:`task-${task.id}-${start}`, summary: `${project.name}: ${task.title}`, start, description: task.description })
       setReminderNotice('התזכורת קיימת במערכת ונשמרה גם ביומן Google שלך.')
     } catch (e) {
       setError(`התזכורת נשמרה במערכת. Google Calendar לא עודכן: ${e instanceof Error ? e.message : 'שגיאה לא ידועה'}`)
     } finally {creatingReminder.current=false;setReminderBusy(false)}
   }
-  return <div className="google-communication-stack"><ContactCalendar contacts={workspace.contacts.filter((contact) => project.clientIds.includes(contact.id))} /><section className="card project-module-card project-calendar-card"><div className="card-head"><h2>יומן</h2>{canEdit && <div className="inline-create"><label className="inline-control-label"><span>משימה לתזכורת</span><LinkedRecordSelect family="task" label="משימה" ariaLabel="בחירת משימה לתזכורת" workspace={workspace} setWorkspace={setWorkspace} projectId={project.id} value={addingTask} onValueChange={setAddingTask} emptyOption={{value:"",label:"בחירת משימה"}} /></label><button type="button" className="secondary" disabled={!addingTask || reminderBusy} onClick={() => void createFromTask()}><CalendarDays /> {reminderBusy ? 'יוצר...' : 'יצירה ביומן'}</button></div>}</div>{reminderNotice && <p role="status" className="success-banner">{reminderNotice}</p>}{error && <div className="error-banner">{error}</div>}<div className="calendar-list">{events.map((event) => <article key={event.id}><div className="calendar-date"><strong>{new Date(event.start).getDate()}</strong><span>{new Intl.DateTimeFormat('he-IL', { month: 'short' }).format(new Date(event.start))}</span></div><div><strong>{event.title}</strong><small>{dateTimeLabel(event.start)}{event.location ? ` · ${event.location}` : ''}</small></div>{event.googleHtmlLink && <a className="icon-btn" href={event.googleHtmlLink} target="_blank" rel="noreferrer" aria-label={`פתיחת ${event.title} ב-Google Calendar`}><ExternalLink /></a>}</article>)}{!events.length && <EmptyState title="אין אירועים בפרויקט" text="ניתן ליצור פגישה או תזכורת ישירות ממשימה." />}</div></section></div>
+  return <div className="google-communication-stack"><ContactCalendar contacts={projectContacts(workspace,project.id)} orgId={orgId} projectId={project.id} /><section className="card project-module-card project-calendar-card"><div className="card-head"><h2>יומן</h2>{canEdit && <button type="button" className="primary" onClick={()=>{setError('');setAddingEvent(true)}}>אירוע חדש בפרויקט</button>}{canEdit && <div className="inline-create"><label className="inline-control-label"><span>משימה לתזכורת</span><LinkedRecordSelect family="task" label="משימה" ariaLabel="בחירת משימה לתזכורת" workspace={workspace} setWorkspace={setWorkspace} projectId={project.id} value={addingTask} onValueChange={setAddingTask} emptyOption={{value:"",label:"בחירת משימה"}} /></label><button type="button" className="secondary" disabled={!addingTask || reminderBusy} onClick={() => void createFromTask()}><CalendarDays /> {reminderBusy ? 'יוצר...' : 'יצירה ביומן'}</button></div>}</div>{reminderNotice && <p role="status" className="success-banner">{reminderNotice}</p>}{error && <div className="error-banner">{error}</div>}<div className="calendar-list">{events.map((event) => <article key={event.id}><div className="calendar-date"><strong>{new Date(event.start).getDate()}</strong><span>{new Intl.DateTimeFormat('he-IL', { month: 'short' }).format(new Date(event.start))}</span></div><div><strong>{event.title}</strong><small>{dateTimeLabel(event.start)}{event.location ? ` · ${event.location}` : ''}</small></div>{event.googleHtmlLink && <a className="icon-btn" href={event.googleHtmlLink} target="_blank" rel="noreferrer" aria-label={`פתיחת ${event.title} ב-Google Calendar`}><ExternalLink /></a>}</article>)}{!events.length && <EmptyState title="אין אירועים בפרויקט" text="ניתן ליצור פגישה או תזכורת ישירות ממשימה." />}</div></section>{addingEvent && <Modal title="אירוע חדש בפרויקט" onClose={()=>!eventBusy && setAddingEvent(false)}><form className="form-grid" onSubmit={createProjectEvent}>{error && <p role="alert" className="error-banner">{error}</p>}<p>פרויקט: {project.name}</p><Field label="כותרת"><input name="title" required /></Field><Field label="התחלה"><input name="start" type="datetime-local" required /></Field><Field label="סיום"><input name="end" type="datetime-local" /></Field><Field label="מיקום"><input name="location" /></Field><Field label="הערות"><textarea name="notes" /></Field><label className="check-line"><input name="google" type="checkbox" defaultChecked /> יצירה גם ב-Google Calendar</label><div className="form-actions"><button type="button" className="secondary" disabled={eventBusy} onClick={()=>setAddingEvent(false)}>ביטול</button><button className="primary" disabled={eventBusy}>{eventBusy?'שומר...':'שמירת אירוע'}</button></div></form></Modal>}</div>
 }

@@ -1,3 +1,4 @@
+import { projectContactEmails } from '../../shared/projectContacts'
 import { replyRecipients } from '../lib/mailReply'
 import CreatableSelect, { textChoices } from './CreatableSelect'
 import { createTaskStatus } from '../lib/inlineChoices'
@@ -36,6 +37,8 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   useEffect(() => { const timer = window.setTimeout(() => setRemoteQuery(search.trim()), 400); return () => window.clearTimeout(timer) }, [search])
   const [unreadCount, setUnreadCount] = useState<number | null>(null)
   const [links, setLinks] = useState<ProjectMailLink[]>([])
+  const projectEmailsKey = project ? projectContactEmails(workspace,project.id).join(',') : ''
+  const [projectThreads,setProjectThreads] = useState<ProjectMailLink[]>([])
   const [inbox, setInbox] = useState<GmailApiMessage[]>([])
   const [messages, setMessages] = useState<GmailApiMessage[]>([])
   const [mailboxEmail, setMailboxEmail] = useState('')
@@ -96,12 +99,19 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
         setPageToken(next.nextPageToken); setUnreadCount(next.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: next.unreadCount }))
         historyId.current = next.historyId || ''
       }
-      else if (!historyId.current) { const cursor=await integrationsApi.mailChanges(''); historyId.current=cursor.historyId }
+      else {
+        const result=await integrationsApi.projectContactMail(orgId,project.id,more?pageToken:'',true)
+        if (version !== generation.current) return
+        const matched=result.threads.map(thread=>({...thread,threadId:thread.id,projectId:project.id,orgId}))
+        setProjectThreads(current=>more?[...current,...matched.filter(thread=>!current.some(row=>row.threadId===thread.threadId))]:matched)
+        setPageToken(result.nextPageToken)
+        if (!historyId.current) {const cursor=await integrationsApi.mailChanges('');historyId.current=cursor.historyId}
+      }
       setLastSynced(new Date().toISOString())
     } catch (e) { if (version === generation.current) setError(e instanceof Error ? e.message : 'טעינת המיילים נכשלה'); if(propagate)throw e }
     finally { if (version === generation.current) setBusy(false) }
   }
-  useEffect(() => { setPageToken(''); historyId.current = ''; void refresh(); return () => { generation.current++ } }, [project?.id, orgId, folder, remoteQuery])
+  useEffect(() => { setPageToken(''); historyId.current = ''; void refresh(); return () => { generation.current++ } }, [project?.id, orgId, folder, remoteQuery, projectEmailsKey, project ? savedWorkspace.state : ''])
   const refreshCurrent = useRef(refresh); refreshCurrent.current = refresh
   const selectedCurrent = useRef(selected); selectedCurrent.current = selected
   useEffect(() => {
@@ -141,7 +151,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       setMessages(result.messages)
       setMailboxEmail(result.mailboxEmail || '')
       if (result.messages.some(message => message.unread)) {
-        try { const state = await integrationsApi.readMail(selected); if (!active) return; setMessages(result.messages.map(message => ({ ...message, unread: false }))); setInbox(current => current.map(message => message.threadId === selected ? { ...message, unread: false } : message)); setLinks(current => current.map(link => link.threadId === selected ? { ...link, unread: false } : link)); if (state.unreadCount !== null) { setUnreadCount(state.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: state.unreadCount })) } } catch (e) { if (active) setError(e instanceof Error ? e.message : 'סנכרון הקריאה נכשל') }
+        try { const state = await integrationsApi.readMail(selected); if (!active) return; setMessages(result.messages.map(message => ({ ...message, unread: false }))); setInbox(current => current.map(message => message.threadId === selected ? { ...message, unread: false } : message)); setProjectThreads(current=>current.map(message=>message.threadId===selected?{...message,unread:false}:message)); setLinks(current => current.map(link => link.threadId === selected ? { ...link, unread: false } : link)); if (state.unreadCount !== null) { setUnreadCount(state.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: state.unreadCount })) } } catch (e) { if (active) setError(e instanceof Error ? e.message : 'סנכרון הקריאה נכשל') }
       }
     }).catch(e => { if (active) setError(e.message) }).finally(() => { if (active) setLoadingThread(false) })
     return () => { active = false }
@@ -160,6 +170,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       const state = await (unread ? integrationsApi.markMailUnread(threadId) : integrationsApi.readMail(threadId))
       setInbox(current => current.map(row => row.threadId === threadId ? { ...row, unread } : row))
       setLinks(current => current.map(row => row.threadId === threadId ? { ...row, unread } : row))
+      setProjectThreads(current => current.map(row => row.threadId === threadId ? { ...row, unread } : row))
       setMessages(current => current.map(row => ({ ...row, unread })))
       if (state.unreadCount !== null) { setUnreadCount(state.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: state.unreadCount })) }
       setNotice(unread ? 'ההתכתבות סומנה כלא נקראה ב-Gmail' : 'ההתכתבות סומנה כנקראה ב-Gmail')
@@ -199,12 +210,12 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
     } catch (e) { setError(e instanceof Error ? e.message : 'לא ניתן להכין את המשימה') }
     finally { setBusy(false) }
   }
-  const baseRows = project ? links.filter(link => link.projectId === project.id && link.orgId === orgId).sort((a, b) => b.date.localeCompare(a.date)) : inbox
+  const baseRows = project ? [...new Map([...projectThreads,...links.filter(link => link.projectId === project.id && link.orgId === orgId)].map(link=>[link.threadId,link])).values()].sort((a, b) => b.date.localeCompare(a.date)) : inbox
   const [readFilter, setReadFilter] = useState('all')
   const rows = baseRows.filter(row => (!actionableOnly || /לטיפול|נא |נדרש|בקשה|אישור|follow.?up|please|action|request/i.test(`${row.subject} ${row.snippet}`)) && (!project || `${row.subject} ${row.from} ${row.to} ${row.snippet}`.toLowerCase().includes(search.toLowerCase())) && (readFilter === 'all' || (readFilter === 'unread' ? row.unread : !row.unread)) && (!categoryFilter || links.find(link => link.threadId === row.threadId)?.categoryIds?.includes(categoryFilter)))
   const availableCategories = workspace.categories
   return <section ref={mailboxRef} className={`card contact-mail mailbox ${selected || composing ? 'mailbox-reading' : ''} ${composing ? 'mailbox-composing' : ''}`}>
-    <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'} · בדיקת שינויים בכל דקה כשהמסך פתוח</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
+    <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'} · בדיקת שינויים בכל דקה כשהמסך פתוח{project && ' · התכתבויות עם לקוחות ואנשי קשר בפרויקט, ושיוכים ידניים'}</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
     {!project && <nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" aria-pressed={folder === 'inbox'} disabled={composeBusy} onClick={() => { backToList(); setFolder('inbox') }}>דואר נכנס</button><button type="button" aria-pressed={folder === 'sent'} disabled={composeBusy} onClick={() => { backToList(); setFolder('sent') }}>דואר יוצא</button></nav>}
     <div className="page-action-row"><button type="button" className="secondary" aria-expanded={showJournal} onClick={() => setShowJournal(value => !value)}>יומן תקשורת ארגוני</button><button type="button" className="secondary" aria-pressed={actionableOnly} onClick={() => setActionableOnly(value => !value)}>מיילים מוצעים לטיפול (לפי מילות מפתח)</button></div>
     {actionableOnly && <p>הצעות לפי מילים בנושא ובתקציר בלבד. בדקו את ההודעה ואשרו ידנית כל משימה.</p>}
@@ -215,8 +226,8 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
     {(selected || composing) && <nav className="mail-reading-actions" aria-label="פעולות מייל"><button type="button" className="secondary" disabled={composeBusy} onClick={backToList}>חזרה לרשימת המיילים</button>{selected && permissions.create && !composing && <>{(['reply','all','forward'] as const).map(mode => <button key={mode} type="button" className={mode === 'reply' ? 'primary' : 'secondary'} disabled={loadingThread || !messages.length} onClick={() => { setReplyMode(mode); setComposing(true) }}>{mode === 'reply' ? project ? 'תשובה בפרויקט' : 'תשובה להתכתבות' : mode === 'all' ? 'השב לכולם' : 'העברה'}</button>)}</>}</nav>}
     <div className="contact-mail-layout"><div className="contact-thread-list">
       {rows.map(row => <button type="button" key={'id' in row ? row.id : row.threadId} className={`mailbox-row ${row.unread ? 'unread' : 'read'} ${selected === row.threadId ? 'active' : ''}`} aria-pressed={selected === row.threadId} onClick={() => open(row.threadId)}><strong className="mailbox-subject" dir="auto">{row.unread ? '● ' : ''}{emailText(row.subject) || 'ללא נושא'}</strong><small className="mailbox-sender" dir="auto">{emailAddressLabel(folder === 'sent' && !project ? row.to : row.from)}</small><small className="mailbox-date">{dateTimeLabel(row.date)}{'attachments' in row && row.attachments?.length ? ' 📎' : ''}</small><p className="mailbox-preview" dir="auto">{emailText(row.snippet)}</p>{(() => { const link = links.find(link => link.threadId === row.threadId && link.orgId === orgId); const linkedProject = workspace.projects.find(item => item.id === link?.projectId); return linkedProject ? <small>פרויקט: {linkedProject.name}{link?.taskId ? ` · ${workspace.tasks.find(task => task.id === link.taskId)?.title || 'משימה'}` : ''}</small> : null })()}</button>)}
-      {!rows.length && !busy && <EmptyState title="אין מיילים להצגה" text={project ? 'שלחו מייל חדש או שייכו התכתבות מתיבת הדואר הנכנס.' : 'אין הודעות נכנסות בחשבון Google המחובר.'} />}
-      {!project && pageToken && <button type="button" className="secondary" disabled={busy} onClick={() => void refresh(true)}>הודעות נוספות</button>}
+      {!rows.length && !busy && <EmptyState title="אין מיילים להצגה" text={project ? 'מוצגות התכתבויות עם הלקוחות ואנשי הקשר המשויכים לפרויקט. הוסיפו כתובות מייל בכרטיסי אנשי הקשר או שייכו התכתבות מתיבת הדואר.' : 'אין הודעות נכנסות בחשבון Google המחובר.'} />}
+      {pageToken && <button type="button" className="secondary" disabled={busy} onClick={() => void refresh(true)}>הודעות נוספות</button>}
     </div><div className="contact-thread-body" hidden={!selected && !composing}>{selected && <div className="mail-thread-toolbar"><strong>שרשור מלא · {messages.length} הודעות</strong><button type="button" className="secondary" disabled={busy || composeBusy || loadingThread} onClick={() => void setReadState(true)}>סימון כלא נקרא</button><button type="button" className="secondary" disabled={busy || composeBusy || loadingThread} onClick={() => void setReadState(false)}>סימון כנקרא</button></div>}
       {association && <div><p>פרויקט: {onProject ? <button type="button" className="secondary" onClick={() => onProject(association.projectId)}>{workspace.projects.find(item => item.id === association.projectId)?.name || 'פרויקט משויך'}</button> : workspace.projects.find(item => item.id === association.projectId)?.name || 'פרויקט משויך'}</p>{permissions.delete && <DeleteButton label="ביטול שיוך ההתכתבות" message="לבטל את שיוך ההתכתבות לפרויקט? הודעות Gmail יישמרו." onConfirm={() => {
         if (operation.current) return; operation.current = true; setBusy(true)

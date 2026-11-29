@@ -44,6 +44,7 @@ jobs:
         run: |
           node --check worker/src/index.js
           node --check worker/src/calendarMutations.js
+          node --check worker/src/calendarProjectLinks.js
           node --check worker/src/taskCalendarSync.js
           node --check worker/src/communicationJournal.js
           node --check desktop/main.cjs
@@ -84,6 +85,10 @@ jobs:
           RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
       - name: Production mail and task workflow compatibility
         run: node tests/client-feedback-browser.mjs
+        env:
+          RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
+      - name: Project client correspondence and calendar links
+        run: node tests/project-communication-browser.mjs
         env:
           RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
       - name: Upload browser evidence

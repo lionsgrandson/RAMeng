@@ -4,7 +4,8 @@ import { jerusalemInstant, jerusalemDate, taskCalendarTime } from '../lib/taskTi
 import { CategoryPicker } from './Categories'
 import { taskCalendarDates } from '../lib/taskCalendar'
 import DriveConnection from './DriveConnection'
-import { useEffect, useMemo, useState, useRef, type FormEvent } from 'react'
+import { useContext, useEffect, useMemo, useState, useRef, type FormEvent } from 'react'
+import { WorkspaceSaveContext } from './WorkspaceSave'
 import { CalendarPlus, ExternalLink, FileText, RefreshCw, Upload } from 'lucide-react'
 import DeleteButton from './RecordDelete'
 import { integrationsApi } from '../lib/api'
@@ -29,6 +30,9 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
   const canCreate = calendarPermissions.create
   const canSync = calendarPermissions.view
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null)
+  const [linkingEvent,setLinkingEvent] = useState<CalendarEvent | null>(null)
+  const [linkProjectId,setLinkProjectId] = useState('')
+  const { commit } = useContext(WorkspaceSaveContext)
   const [mutationBusy, setMutationBusy] = useState(false)
   const [mutationMessage, setMutationMessage] = useState('')
   const mutationLock = useRef(false)
@@ -56,9 +60,9 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
     try {
       const from = new Date(new Date().setUTCHours(0, 0, 0, 0) - 30 * 86400000).toISOString()
       const to = new Date(new Date().setUTCHours(0, 0, 0, 0) + 180 * 86400000).toISOString()
-      const { items, partial } = await integrationsApi.calendarEvents(from, to, force)
+      const { items, partial } = await integrationsApi.calendarEvents(from, to, force, orgId)
       if (partial) setError('מוצגים עד 2,500 אירועי Google בטווח הנוכחי. פתחו את היומן ב-Google להצגת השאר.')
-      setPersonalEvents(items.map((item) => ({ id: `google-${item.id}`, taskId: item.sourceOrgId === orgId ? item.sourceTaskId : undefined, googleTaskManaged: !!item.sourceTaskId && item.sourceOrgId === orgId, title: item.summary, start: item.start, end: item.end, location: item.location, googleEventId: item.id, googleHtmlLink: item.htmlLink, googleEtag: item.etag, googleEditable: item.editable && (!item.sourceOrgId || item.sourceOrgId === orgId), googleLocalEventId: item.sourceOrgId === orgId ? item.localEventId : undefined, notes: item.description })))
+      setPersonalEvents(items.map((item) => ({ id: `google-${item.id}`, projectId:item.sourceOrgId === orgId ? item.sourceProjectId || undefined : undefined, taskId: item.sourceOrgId === orgId ? item.sourceTaskId : undefined, googleTaskManaged: !!item.sourceTaskId && item.sourceOrgId === orgId, title: item.summary, start: item.start, end: item.end, location: item.location, googleEventId: item.id, googleHtmlLink: item.htmlLink, googleEtag: item.etag, googleEditable: item.editable && (!item.sourceOrgId || item.sourceOrgId === orgId), googleLocalEventId: item.sourceOrgId === orgId ? item.localEventId : undefined, notes: item.description })))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'שגיאת סנכרון')
     } finally {
@@ -95,7 +99,7 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
     }
     if (data.get('google') === 'on') {
       try {
-        const created = await integrationsApi.createCalendarEvent({ orgId, localEventId: item.id, requestKey: item.id, summary: item.title, start: item.start, end: item.end, description: item.notes, location: item.location })
+        const created = await integrationsApi.createCalendarEvent({ orgId, projectId:item.projectId, localEventId: item.id, requestKey: item.id, summary: item.title, start: item.start, end: item.end, description: item.notes, location: item.location })
         setPersonalEvents((current) => [...current, { ...item, id: `google-${created.id}`, googleEventId: created.id, googleHtmlLink: created.htmlLink, googleEtag: created.etag, googleEditable: true, googleLocalEventId: item.id }])
       } catch (e) {
         setError(`האירוע נשמר במערכת, אבל Google Calendar לא עודכן: ${e instanceof Error ? e.message : 'שגיאה לא ידועה'}`)
@@ -205,12 +209,33 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
     <section className="card selected-day-card">
       <div className="card-head"><div><h2>{new Intl.DateTimeFormat('he-IL-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${selectedDate}T12:00:00`))}</h2><p>אירועים ומשימות לתאריך שנבחר</p></div></div>
       <div className="selected-day-list">
-        {selectedEvents.map((item) => <article key={item.id} className="selected-day-item"><div className="calendar-date"><strong>{new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }).format(new Date(item.start))}</strong><span>אירוע</span></div><div><strong>{item.title}</strong><small>{dateTimeLabel(item.start)}{item.location ? ` · ${item.location}` : ''}</small><div className="context-links">{item.projectId && onProject && <button type="button" onClick={() => onProject(item.projectId!)}>פרויקט: {workspace.projects.find((project) => project.id === item.projectId)?.address || workspace.projects.find((project) => project.id === item.projectId)?.name || 'פתיחה'}</button>}{item.taskId && onTask && <button type="button" onClick={() => onTask(item.taskId!)}>פתיחת המשימה</button>}</div></div>{calendarPermissions.delete && !item.googleEventId && <DeleteButton message={`למחוק את האירוע "${item.title}"?`} onConfirm={() => setWorkspace((current) => ({ ...current, events: current.events.filter((event) => event.id !== item.id) }))} />}{calendarPermissions.edit && (!item.googleEventId || item.googleEditable) && <button type="button" className="secondary" disabled={mutationBusy} onClick={() => {setError('');setEditingEvent(item)}}>{item.googleEventId ? 'עריכה ב-Google' : 'עריכת אירוע'}</button>}{calendarPermissions.delete && item.googleEventId && item.googleEditable && !mutationBusy && <DeleteButton label="מחיקה ב-Google" message={`למחוק את האירוע "${item.title}" ב-Google${item.googleLocalEventId ? ' ואת האירוע המקושר במערכת' : ' בלבד'}?`} onConfirm={() => void mutateEvent(item)} />}{item.googleEventId && <Chip tone="brand">Google</Chip>}{item.googleHtmlLink && <a className="icon-btn" href={item.googleHtmlLink} target="_blank" rel="noreferrer" aria-label={`פתיחת ${item.title} ב-Google Calendar`}><ExternalLink /></a>}</article>)}
+        {selectedEvents.map((item) => <article key={item.id} className="selected-day-item"><div className="calendar-date"><strong>{new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }).format(new Date(item.start))}</strong><span>אירוע</span></div><div><strong>{item.title}</strong><small>{dateTimeLabel(item.start)}{item.location ? ` · ${item.location}` : ''}</small><div className="context-links">{item.projectId && onProject && <button type="button" onClick={() => onProject(item.projectId!)}>פרויקט: {workspace.projects.find((project) => project.id === item.projectId)?.address || workspace.projects.find((project) => project.id === item.projectId)?.name || 'פתיחה'}</button>}{item.taskId && onTask && <button type="button" onClick={() => onTask(item.taskId!)}>פתיחת המשימה</button>}</div></div>{calendarPermissions.delete && !item.googleEventId && <DeleteButton message={`למחוק את האירוע "${item.title}"?`} onConfirm={() => setWorkspace((current) => ({ ...current, events: current.events.filter((event) => event.id !== item.id) }))} />}{calendarPermissions.edit && !item.taskId && !item.googleTaskManaged && <button type="button" className="secondary" disabled={mutationBusy} onClick={()=>{setError('');setLinkProjectId(item.projectId || '');setLinkingEvent(item)}}>שיוך לפרויקט</button>}{calendarPermissions.edit && (!item.googleEventId || item.googleEditable) && <button type="button" className="secondary" disabled={mutationBusy} onClick={() => {setError('');setEditingEvent(item)}}>{item.googleEventId ? 'עריכה ב-Google' : 'עריכת אירוע'}</button>}{calendarPermissions.delete && item.googleEventId && item.googleEditable && !mutationBusy && <DeleteButton label="מחיקה ב-Google" message={`למחוק את האירוע "${item.title}" ב-Google${item.googleLocalEventId ? ' ואת האירוע המקושר במערכת' : ' בלבד'}?`} onConfirm={() => void mutateEvent(item)} />}{item.googleEventId && <Chip tone="brand">Google</Chip>}{item.googleHtmlLink && <a className="icon-btn" href={item.googleHtmlLink} target="_blank" rel="noreferrer" aria-label={`פתיחת ${item.title} ב-Google Calendar`}><ExternalLink /></a>}</article>)}
         {selectedTasks.map((task) => <article key={task.id} className="selected-day-item task-day-item"><div className="calendar-date"><strong>משימה</strong><span>{task.status}</span></div><div><strong>{task.title}{taskCalendarTime(task, selectedDate) && ` · ${taskCalendarTime(task, selectedDate)}`}</strong><small>{taskCalendarDates(task, taskDateMode).filter(item => item.date === selectedDate).map(item => item.label).join(' / ')}{task.emailTo ? ` · ${task.emailTo}` : ''}</small><div className="context-links">{task.projectId && onProject && <button type="button" onClick={() => onProject(task.projectId!)}>פרויקט: {workspace.projects.find((project) => project.id === task.projectId)?.address || workspace.projects.find((project) => project.id === task.projectId)?.name || 'פתיחה'}</button>}{onTask && <button type="button" onClick={() => onTask(task.id)}>פתיחת המשימה</button>}</div></div>{personalEvents.filter(event => event.googleTaskManaged && event.taskId === task.id && jerusalemDate(event.start) === selectedDate).map(event => <a key={event.id} href={event.googleHtmlLink} target="_blank" rel="noreferrer">פתיחת המשימה ב-Google Calendar</a>)}<Chip tone={['בוצע', 'סגור'].includes(task.status) ? 'good' : 'brand'}>{task.status}</Chip></article>)}
         {!selectedEvents.length && !selectedTasks.length && <EmptyState title="אין פריטים בתאריך הזה" text="בחרו יום אחר או הוסיפו אירוע חדש." />}
       </div>
     </section>
 
+    {linkingEvent && <Modal title="שיוך אירוע לפרויקט" onClose={()=>!mutationBusy && setLinkingEvent(null)}><form className="form-grid" onSubmit={async event=>{
+      event.preventDefault()
+      if (mutationLock.current) return
+      mutationLock.current=true;setMutationBusy(true);setError('')
+      try {
+        const localId=linkingEvent.googleLocalEventId || (!linkingEvent.googleEventId ? linkingEvent.id : '')
+        if (localId) {
+          setWorkspace(current=>{
+            if(!current.events.some(item=>item.id===localId))throw new Error('האירוע כבר אינו זמין. רעננו את היומן.')
+            return {...current,events:current.events.map(item=>item.id===localId?{...item,projectId:linkProjectId || undefined}:item)}
+          })
+          await commit()
+          await sync(true)
+        } else if (linkingEvent.googleEventId) {
+          await integrationsApi.linkCalendarProject({orgId,id:linkingEvent.googleEventId,projectId:linkProjectId})
+          setPersonalEvents(current=>current.map(item=>item.googleEventId===linkingEvent.googleEventId?{...item,projectId:linkProjectId || undefined}:item))
+        }
+        setLinkingEvent(null);setMutationMessage('שיוך האירוע לפרויקט נשמר.');window.dispatchEvent(new Event('rameng-google-synced'))
+      } catch(error){setError(error instanceof Error?error.message:'שמירת השיוך נכשלה')}
+      finally{mutationLock.current=false;setMutationBusy(false)}
+    }}>{error && <p role="alert" className="error-banner">{error}</p>}<p>{linkingEvent.title}</p><LinkedRecordSelect family="project" label="פרויקט לאירוע" workspace={workspace} setWorkspace={setWorkspace} value={linkProjectId} onValueChange={setLinkProjectId} emptyOption={{value:'',label:'ללא פרויקט'}} /><div className="form-actions"><button type="button" className="secondary" disabled={mutationBusy} onClick={()=>setLinkingEvent(null)}>ביטול</button><button className="primary" disabled={mutationBusy}>{mutationBusy?'שומר...':'שמירת שיוך'}</button></div></form></Modal>}
     {editingEvent && <Modal title={editingEvent.googleEventId ? 'עריכת אירוע ב-Google' : 'עריכת אירוע'} onClose={() => !mutationBusy && setEditingEvent(null)}><form className="form-grid" onSubmit={event => {
       event.preventDefault()
       const data=new FormData(event.currentTarget)

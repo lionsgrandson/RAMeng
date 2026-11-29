@@ -13,6 +13,8 @@ import { handleCommunicationJournal } from './communicationJournal.js'
 import { calendarRequestId, handleCalendarMutation, invalidateCalendarCache } from './calendarMutations.js'
 import { handleTaskCalendarSync } from './taskCalendarSync.js'
 import { enqueueApplicationError, deliverApplicationError } from './applicationErrors.js'
+import { projectContactEmails } from '../../shared/projectContacts.js'
+import { readCalendarProjectLinks, calendarProjectReference, saveCalendarProjectLink } from './calendarProjectLinks.js'
 
 const CONFIG_KEY = 'rameng:admin-config:v1'
 const GOOGLE_TOKENS_PREFIX = 'rameng:google-tokens:v2:'
@@ -983,6 +985,9 @@ async function handleGmailSend(request, env, config) {
 async function handleCalendarList(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'calendar', 'view')
   const url = new URL(request.url)
+  const orgId = url.searchParams.get('orgId') || ''
+  const workspace = orgId ? await communicationWorkspace(request,env,config,user,orgId,'calendar','view',false) : null
+  const projectLinks = orgId ? await readCalendarProjectLinks(env,user.id,orgId) : new Map()
   const apiUrl = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
   apiUrl.searchParams.set('singleEvents', 'true')
   apiUrl.searchParams.set('orderBy', 'startTime')
@@ -1004,7 +1009,7 @@ async function handleCalendarList(request, env, config) {
     visited.add(cursor)
   } while (cursor && visited.size < 10)
   const body = { items: [...new Map(items.map(item => [item.id,item])).values()] }
-  return apiJson(request, { partial: Boolean(cursor), items: (body.items || []).map((item) => ({ id: item.id, summary: item.summary || '(ללא כותרת)', start: item.start?.dateTime || item.start?.date || '', end: item.end?.dateTime || item.end?.date || '', htmlLink: item.htmlLink || '', location: item.location || '', description: item.description || '', etag: item.etag || '', editable: Boolean(item.organizer?.self && item.start?.dateTime && !item.recurrence && !item.recurringEventId && !item.extendedProperties?.private?.ramengTaskSync), sourceTaskId: item.extendedProperties?.private?.ramengOwnerId === user.id && item.extendedProperties.private.ramengTaskSync ? item.extendedProperties.private.ramengTaskId || '' : '', localEventId: item.extendedProperties?.private?.ramengOwnerId === user.id ? item.extendedProperties.private.ramengLocalEventId || '' : '', sourceOrgId: item.extendedProperties?.private?.ramengOwnerId === user.id ? item.extendedProperties.private.ramengOrgId || '' : '' })) })
+  return apiJson(request, { partial: Boolean(cursor), items: (body.items || []).map((item) => ({ id: item.id, summary: item.summary || '(ללא כותרת)', start: item.start?.dateTime || item.start?.date || '', end: item.end?.dateTime || item.end?.date || '', htmlLink: item.htmlLink || '', location: item.location || '', description: item.description || '', etag: item.etag || '', editable: Boolean(item.organizer?.self && item.start?.dateTime && !item.recurrence && !item.recurringEventId && !item.extendedProperties?.private?.ramengTaskSync), sourceTaskId: item.extendedProperties?.private?.ramengOwnerId === user.id && item.extendedProperties.private.ramengTaskSync ? item.extendedProperties.private.ramengTaskId || '' : '', localEventId: item.extendedProperties?.private?.ramengOwnerId === user.id ? item.extendedProperties.private.ramengLocalEventId || '' : '', sourceProjectId: orgId ? calendarProjectReference(item,{id:'primary',primary:true},user.id,orgId,workspace,projectLinks) : '', sourceOrgId: orgId && projectLinks.has(JSON.stringify(['primary',item.id])) ? orgId : item.extendedProperties?.private?.ramengOwnerId === user.id ? item.extendedProperties.private.ramengOrgId || '' : '' })) })
 }
 
 function validEmail(value) { return typeof value === 'string' && /^[^\s<>@,;"()]+@[^\s<>@,;"()]+\.[^\s<>@,;"()]+$/.test(value) }
@@ -1026,26 +1031,46 @@ function validatedAttachments(value) {
     return { name, data, type }
   })
 }
+async function communicationWorkspace(request, env, config, user, orgId, area, action = 'view', projectAccess = true) {
+  const membership = await currentMembership(request,env,config,user,orgId)
+  if (!orgId || !membership || !rolePermissionAllowed(membership.role,membership.permissions,area,action) || (projectAccess && !rolePermissionAllowed(membership.role,membership.permissions,'projects','view'))) throw Object.assign(new Error('אין הרשאה לצפות בנתוני הפרויקט בארגון זה'),{status:403})
+  const response = await fetch(`${config.supabaseUrl.replace(/\/$/,'')}/rest/v1/rpc/get_workspace_state`,{method:'POST',headers:{authorization:request.headers.get('authorization'),apikey:config.supabaseAnonKey,'content-type':'application/json'},body:JSON.stringify({target_org:orgId})})
+  if (!response.ok) throw Object.assign(new Error('לא ניתן לאמת את הפרויקט'),{status:403})
+  const rows = await response.json(); const workspace = (Array.isArray(rows)?rows[0]:rows)?.data
+  if (!workspace) throw Object.assign(new Error('נתוני הארגון אינם זמינים'),{status:403})
+  return workspace
+}
+async function projectContactContext(request, env, config, user, url, area) {
+  const orgId=url.searchParams.get('orgId'), projectId=url.searchParams.get('projectId')
+  if (!orgId && !projectId) return null
+  if (!orgId || !projectId) throw Object.assign(new Error('יש לבחור ארגון ופרויקט'),{status:400})
+  const workspace=await communicationWorkspace(request,env,config,user,orgId,area)
+  if (!workspace.projects?.some(project=>project.id===projectId)) throw Object.assign(new Error('הפרויקט אינו זמין בחשבון שלך'),{status:403})
+  return {orgId,projectId,workspace,emails:projectContactEmails(workspace,projectId)}
+}
 async function handleContactMail(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'communication', 'view')
-  const url = new URL(request.url); const emails = contactEmails(url)
+  const url = new URL(request.url); const context=await projectContactContext(request,env,config,user,url,'communication'); const emails = context ? context.emails : contactEmails(url)
+  if (!emails.length) return apiJson(request,{threads:[],nextPageToken:''})
   const api = new URL('https://gmail.googleapis.com/gmail/v1/users/me/threads')
-  api.searchParams.set('q', `{${emails.map((email) => `from:${email} to:${email}`).join(' ')}}`)
+  api.searchParams.set('q', `{${emails.map((email) => { const address=context?JSON.stringify(email):email; return `from:${address} to:${address}` }).join(' ')}}`)
   api.searchParams.set('maxResults', '20')
+  if (api.href.length > 16000) throw Object.assign(new Error('רשימת כתובות המייל בפרויקט גדולה מדי לחיפוש אחד.'),{status:413})
   if (url.searchParams.get('pageToken')) api.searchParams.set('pageToken', url.searchParams.get('pageToken'))
   const response = await googleFetch(env, config, user.id, api.toString()); const body = await response.json()
   if (!response.ok) throw Object.assign(new Error(localizedExternalError(body.error?.message, 'סנכרון מיילים של הלקוח נכשל')), { status: response.status })
   const threads = await Promise.all((body.threads || []).map(async (thread) => {
     const detail = await googleFetch(env, config, user.id, `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(thread.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`)
     if (!detail.ok) throw Object.assign(new Error('טעינת התכתבות נכשלה. נסו שוב.'), { status: 502 })
-    const result = await detail.json(); const last = result.messages?.at(-1) || {}; const headers = last.payload?.headers || []
-    return { id: thread.id, subject: headerValue(headers, 'Subject'), from: headerValue(headers, 'From'), to: headerValue(headers, 'To'), date: last.internalDate ? new Date(Number(last.internalDate)).toISOString() : headerValue(headers, 'Date'), snippet: last.snippet || thread.snippet || '' }
+    const result = await detail.json(); const messages=(result.messages || []).filter(message=>!(message.labelIds || []).includes('TRASH')); const last = messages.at(-1) || {}; const headers = last.payload?.headers || []
+    return { id: thread.id, subject: headerValue(headers, 'Subject'), from: headerValue(headers, 'From'), to: headerValue(headers, 'To'), date: last.internalDate ? new Date(Number(last.internalDate)).toISOString() : headerValue(headers, 'Date'), snippet: last.snippet || thread.snippet || '',unread:messages.some(message=>(message.labelIds || []).includes('UNREAD')),incoming:!(last.labelIds || []).includes('SENT') }
   }))
   return apiJson(request, { threads, nextPageToken: body.nextPageToken || '' })
 }
 async function handleContactCalendar(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'calendar', 'view')
-  const url = new URL(request.url); const emails = new Set(contactEmails(url))
+  const url = new URL(request.url); const context=await projectContactContext(request,env,config,user,url,'calendar'); const emails = new Set(context ? context.emails : contactEmails(url))
+  const projectLinks=context?await readCalendarProjectLinks(env,user.id,context.orgId):new Map()
   const from = url.searchParams.get('from') || new Date(Date.now() - 365 * 86400000).toISOString()
   const to = url.searchParams.get('to') || new Date(Date.now() + 365 * 86400000).toISOString()
   if (Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to)) || Date.parse(to) <= Date.parse(from)) throw Object.assign(new Error('טווח תאריכים לא תקין'), { status: 400 })
@@ -1069,11 +1094,13 @@ async function handleContactCalendar(request, env, config) {
     const response = await googleFetch(env, config, user.id, api.toString()); const body = await response.json()
     if (!response.ok) throw Object.assign(new Error(localizedExternalError(body.error?.message, 'סנכרון אירועי הלקוח נכשל')), { status: response.status })
     for (const item of body.items || []) {
-      if (item.status === 'cancelled' || ![item.organizer?.email, item.creator?.email, ...(item.attendees || []).map((attendee) => attendee.email)].some((email) => emails.has(String(email || '').toLowerCase()))) continue
+      const participantMatch=[item.organizer?.email,item.creator?.email,...(item.attendees || []).map(attendee=>attendee.email)].some(email=>emails.has(String(email || '').trim().toLowerCase()))
+      const linkedProject=context?calendarProjectReference(item,calendar,user.id,context.orgId,context.workspace,projectLinks):''
+      if (item.status === 'cancelled' || (!participantMatch && (!context || linkedProject!==context.projectId))) continue
       const start = item.start?.dateTime || item.start?.date || ''; const unique = `${item.iCalUID || `${calendar.id}:${item.id}`}:${start}`
       if (seen.has(unique)) continue
       seen.add(unique)
-      items.push({ id: `${calendar.id}:${item.id}`, summary: item.summary || '(ללא כותרת)', start, end: item.end?.dateTime || item.end?.date || '', htmlLink: item.htmlLink || '', location: item.location || '', calendarName: calendar.summary || '' })
+      items.push({ id: `${calendar.id}:${item.id}`, summary: item.summary || '(ללא כותרת)', start, end: item.end?.dateTime || item.end?.date || '', htmlLink: item.htmlLink || '', location: item.location || '', calendarName: calendar.summary || '',calendarId:calendar.id,googleEventId:item.id,sourceProjectId:linkedProject,sourceOrgId:context?.orgId || '' })
     }
     pageToken = body.nextPageToken || ''; pages++
   } while (pageToken && pages < 20)
@@ -1096,6 +1123,10 @@ async function handleCalendarCreate(request, env, config) {
     const membership = await currentMembership(request, env, config, user, body.orgId)
     if (!membership || !rolePermissionAllowed(membership.role, membership.permissions, 'calendar', 'create')) throw Object.assign(new Error('אין הרשאה ליצור אירועים בארגון זה'), { status: 403 })
   }
+  if (body.projectId) {
+    const workspace=await communicationWorkspace(request,env,config,user,body.orgId,'calendar','create')
+    if (!workspace.projects?.some(project=>project.id===body.projectId)) throw Object.assign(new Error('הפרויקט אינו זמין בחשבון שלך'),{status:403})
+  }
   const summary = cleanString(body.summary)
   const start = cleanString(body.start)
   if (!summary || !start || Number.isNaN(new Date(start).getTime())) throw Object.assign(new Error('כותרת ותאריך התחלה תקינים נדרשים'), { status: 400 })
@@ -1109,7 +1140,7 @@ async function handleCalendarCreate(request, env, config) {
     end: { dateTime: isoWithDefaultEnd(start, end), timeZone: 'Asia/Jerusalem' },
   }
   if (typeof body.requestKey === 'string' && body.requestKey.length <= 200) event.id = await calendarRequestId(user.id, body.orgId || '', body.requestKey)
-  if (body.orgId && typeof body.localEventId === 'string') event.extendedProperties = { private: { ramengOwnerId: user.id, ramengOrgId: body.orgId, ramengLocalEventId: body.localEventId.slice(0, 200) } }
+  if (body.orgId && (typeof body.localEventId === 'string' || body.projectId)) event.extendedProperties = { private: { ramengOwnerId: user.id, ramengOrgId: body.orgId, ...(typeof body.localEventId === 'string' ? {ramengLocalEventId:body.localEventId.slice(0,200)} : {}), ...(body.projectId ? {ramengProjectId:body.projectId} : {}) } }
   const response = await googleFetch(env, config, user.id, 'https://www.googleapis.com/calendar/v3/calendars/primary/events', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -1119,7 +1150,8 @@ async function handleCalendarCreate(request, env, config) {
   if (response.status === 409 && event.id) {
     const priorResponse = await googleFetch(env, config, user.id, `https://www.googleapis.com/calendar/v3/calendars/primary/events/${event.id}`)
     const prior = priorResponse.ok ? await priorResponse.json() : null
-    if (prior && prior.summary === event.summary && Date.parse(prior.start?.dateTime) === Date.parse(event.start.dateTime) && Date.parse(prior.end?.dateTime) === Date.parse(event.end.dateTime) && (prior.description || '') === event.description && (prior.location || '') === event.location) {await invalidateCalendarCache(env,user.id);return apiJson(request, { id: prior.id, htmlLink: prior.htmlLink || '', etag: prior.etag || '' })}
+    const sameContext=prior && ['ramengOwnerId','ramengOrgId','ramengLocalEventId','ramengProjectId'].every(key=>(prior.extendedProperties?.private?.[key] || '')===(event.extendedProperties?.private?.[key] || ''))
+    if (prior && sameContext && prior.summary === event.summary && Date.parse(prior.start?.dateTime) === Date.parse(event.start.dateTime) && Date.parse(prior.end?.dateTime) === Date.parse(event.end.dateTime) && (prior.description || '') === event.description && (prior.location || '') === event.location) {await invalidateCalendarCache(env,user.id);return apiJson(request, { id: prior.id, htmlLink: prior.htmlLink || '', etag: prior.etag || '' })}
     throw Object.assign(new Error('כבר קיים אירוע אחר עבור בקשה זו. רעננו את היומן.'), { status: 409 })
   }
   if (!response.ok) throw Object.assign(new Error(localizedExternalError(result.error?.message, 'יצירת האירוע ביומן Google נכשלה')), { status: response.status })
@@ -1967,6 +1999,7 @@ async function routeApi(request, env) {
   if (path === '/api/google/gmail/search' && request.method === 'GET') return handleGmailSearch(request, env, config)
   if (path === '/api/google/gmail/contacts' && request.method === 'GET') return handleContactMail(request, env, config)
   if (path === '/api/google/calendar/contacts' && request.method === 'GET') return handleContactCalendar(request, env, config)
+  if (path === '/api/google/calendar/project-link' && request.method === 'PUT') return saveCalendarProjectLink(request,env,config,{requireUser:requireGoogleAreaAction,workspace:communicationWorkspace,googleFetch,json:apiJson})
   if (path === '/api/google/sync' && request.method === 'POST') {
     const user = await requireUser(request, env, config); const body = await parseBody(request)
     const reads = body.feedsDone ? { cursor: '', refreshed: 0, failed: 0 } : await refreshGoogleReads(env, (userId, providerUrl) => googleFetch(env, { ...config, dailyGoogleRead: false }, userId, providerUrl), { userId: user.id, cursor: cleanString(body.cursor), force: true })
