@@ -77,6 +77,16 @@ export function MailComposer({ to = '', cc = '', subject = '', initialBody = '',
     setBusy(true); setError('')
     try { const added = await getFiles(); markDirty(); setAttachments((current) => { const next = [...current, ...added]; if (next.length > 10 || next.reduce((total, file) => total + file.data.length * 3 / 4, 0) > MAX_ATTACHMENT_BYTES) { setError('ניתן לצרף עד 10 קבצים ובסך הכול עד 18 MB'); return current } return next }) } catch (e) { setError(e instanceof Error ? e.message : 'צירוף הקובץ נכשל') } finally { setBusy(false) }
   }
+  const discard = async () => {
+    if (busy || sending.current || !window.confirm('למחוק את הטיוטה לצמיתות?')) return
+    sending.current = true; setBusy(true); setError('')
+    try {
+      await queue.current
+      await integrationsApi.deleteMailDraft(context)
+      dirty.current = false; draftId.current = ''; setRecipient(to); setCopy(cc); setBlindCopy(''); setMailSubject(subject); setAttachments([]); setHtml('<p></p>'); setText(''); setSent(false); setDraftStatus('הטיוטה נמחקה')
+    } catch (e) { setError(e instanceof Error ? e.message : 'מחיקת הטיוטה נכשלה') }
+    finally { sending.current = false; setBusy(false) }
+  }
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (busy || sending.current) return
     const form = event.currentTarget; const data = new FormData(form); const recipient = String(data.get('to') || '')
@@ -92,7 +102,7 @@ export function MailComposer({ to = '', cc = '', subject = '', initialBody = '',
     } catch (e) { setError(e instanceof Error ? e.message : 'שליחת המייל נכשלה') } finally { sending.current = false; setBusy(false) }
   }
   return <form ref={formRef} className="mail-compose" aria-label={threadId ? 'תשובה למייל' : 'כתיבת מייל'} onSubmit={(event) => void send(event)}>
-    <div className="card-head mail-compose-head"><strong>כתיבת מייל</strong><div className="mail-compose-actions">{!minimized && <button type="submit" className="primary" disabled={busy || !signatureLoaded || (!text.trim() && !html.includes('<img'))}><Send /> {busy ? sending.current ? 'שולח...' : 'מעבד...' : threadId ? 'שליחה באותה התכתבות' : 'שליחת מייל'}</button>}<button type="button" className="secondary" aria-expanded={!minimized} onClick={() => setMinimized(!minimized)}>{minimized ? 'הרחבת המייל' : 'מזעור המייל'}</button></div></div>
+    <div className="card-head mail-compose-head"><strong>כתיבת מייל</strong><div className="mail-compose-actions"><button type="button" className="secondary" disabled={busy || !signatureLoaded} onClick={() => void discard()}>מחיקת טיוטה</button>{!minimized && <button type="submit" className="primary" disabled={busy || !signatureLoaded || (!text.trim() && !html.includes('<img'))}><Send /> {busy ? sending.current ? 'שולח...' : 'מעבד...' : threadId ? 'שליחה באותה התכתבות' : 'שליחת מייל'}</button>}<button type="button" className="secondary" aria-expanded={!minimized} onClick={() => setMinimized(!minimized)}>{minimized ? 'הרחבת המייל' : 'מזעור המייל'}</button></div></div>
     {!signatureLoaded && error && <button type="button" className="secondary" onClick={() => { setError(''); setLoadAttempt((value) => value + 1) }}>ניסיון טעינה נוסף</button>}
     <small role="status">{draftStatus}</small>
     {error && <div className="error-banner" role="alert">{error}</div>}{sent && <div className="success-banner" role="status">המייל נשלח בהצלחה</div>}
