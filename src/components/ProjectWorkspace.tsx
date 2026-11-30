@@ -48,6 +48,7 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
   const [statusFilter, setStatusFilter] = useState('הכל')
   const [managerFilter, setManagerFilter] = useState('הכל')
   const [clientFilter, setClientFilter] = useState('הכל')
+  const [professionFilter, setProfessionFilter] = useState('')
   const [clientSearch, setClientSearch] = useState('')
   const [dateField, setDateField] = useState<'start' | 'target' | 'created'>('start')
   const [dateFrom, setDateFrom] = useState('')
@@ -63,6 +64,7 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
       if (clientSearch.trim() && !clientNames.toLowerCase().includes(clientSearch.trim().toLowerCase())) return false
       if (address && !(project.address || '').toLowerCase().includes(address)) return false
       if (statusFilter !== 'הכל' && project.status !== statusFilter) return false
+      if (professionFilter && !project.categoryIds?.includes(professionFilter)) return false
       if (managerFilter !== 'הכל') {
         if (managerFilter === '__none__' && project.managerId) return false
         if (managerFilter !== '__none__' && project.managerId !== managerFilter) return false
@@ -76,7 +78,7 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
       if (dateTo && (!selectedDate || selectedDate > dateTo)) return false
       return true
     })
-  }, [workspace.projects, workspace.contacts, search, addressFilter, statusFilter, managerFilter, clientFilter, clientSearch, dateField, dateFrom, dateTo])
+  }, [workspace.projects, workspace.contacts, search, addressFilter, statusFilter, managerFilter, clientFilter, professionFilter, clientSearch, dateField, dateFrom, dateTo])
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -114,10 +116,11 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
         <label className="project-filter-field"><span>מנהל פרויקט</span><select value={managerFilter} onChange={(e) => setManagerFilter(e.target.value)}><option value="הכל">כל המנהלים</option><option value="__none__">ללא מנהל</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
         <label className="project-filter-field"><span>חיפוש לפי שם לקוח</span><input aria-label="חיפוש פרויקטים לפי שם לקוח" value={clientSearch} onChange={event => setClientSearch(event.target.value)} placeholder="הקלידו שם לקוח" /></label>
         <label className="project-filter-field"><span>לקוח</span><select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}><option value="הכל">כל הלקוחות</option><option value="__none__">ללא לקוח</option>{workspace.contacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}</select></label>
+        <label className="project-filter-field"><span>מקצוע</span><select aria-label="סינון פרויקטים לפי מקצוע" value={professionFilter} onChange={event => setProfessionFilter(event.target.value)}><option value="">כל המקצועות</option>{workspace.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
         <label className="project-filter-field"><span>תאריך לפי</span><select value={dateField} onChange={(e) => setDateField(e.target.value as 'start' | 'target' | 'created')}><option value="start">תאריך התחלה</option><option value="target">תאריך יעד</option><option value="created">תאריך יצירה</option></select></label>
         <label className="project-filter-field"><span>מתאריך</span><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>
         <label className="project-filter-field"><span>עד תאריך</span><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></label>
-        <div className="project-filter-actions"><button type="button" className="secondary compact-filter-clear" onClick={() => { setSearch(''); setAddressFilter(''); setStatusFilter('הכל'); setManagerFilter('הכל'); setClientFilter('הכל'); setClientSearch(''); setDateFrom(''); setDateTo('') }}>ניקוי סינון</button><span>{filteredProjects.length} מתוך {workspace.projects.length} פרויקטים</span>{canEdit && <button className="primary" onClick={() => setAdding(true)}><Plus /> פרויקט חדש</button>}</div>
+        <div className="project-filter-actions"><button type="button" className="secondary compact-filter-clear" onClick={() => { setSearch(''); setAddressFilter(''); setStatusFilter('הכל'); setManagerFilter('הכל'); setClientFilter('הכל'); setProfessionFilter(''); setClientSearch(''); setDateFrom(''); setDateTo('') }}>ניקוי סינון</button><span>{filteredProjects.length} מתוך {workspace.projects.length} פרויקטים</span>{canEdit && <button className="primary" onClick={() => setAdding(true)}><Plus /> פרויקט חדש</button>}</div>
       </div>
     </div>
 
