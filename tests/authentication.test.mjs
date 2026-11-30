@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import worker from '../worker/src/index.js'
 import { publicAuthConfigurationError } from '../shared/authConfiguration.js'
+import { observeKv, sharedRead, failureCategory } from '../worker/src/kvDiagnostics.js'
 
 const server = await createServer({ configFile: false, envDir: 'tests/fixtures', optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true } })
 after(() => server.close())
@@ -11,6 +12,22 @@ const backend = await server.ssrLoadModule('/src/lib/backend.ts')
 const { authenticationError } = await server.ssrLoadModule('/src/lib/authErrors.ts')
 const config = { configured: true, apiBase: '', supabaseUrl: 'https://qa.supabase.co', supabaseAnonKey: 'qa-public', developerEmails: ['developer@example.test'] }
 const jwt = value => `e30.${Buffer.from(JSON.stringify(value)).toString('base64url')}.signature`
+
+test('an abandoned invocation cannot leave later configuration reads waiting on its I/O', async () => {
+  let reads = 0, finishFirst
+  const env = { CONFIG: { get: () => ++reads === 1 ? new Promise(resolve => { finishFirst = resolve }) : Promise.resolve({ project: 'current' }) } }
+  const first = observeKv(env, { requestId: 'first' }).env
+  const next = observeKv(env, { requestId: 'next' }).env
+  const abandoned = sharedRead(first, 'config')
+  try {
+    const result = await Promise.race([sharedRead(next, 'config'), new Promise((_, reject) => setTimeout(() => reject(Error('Later request reused abandoned I/O')), 100))])
+    assert.deepEqual(result, { project: 'current' }); assert.equal(reads, 2)
+  } finally { finishFirst({ project: 'old invocation' }); await abandoned }
+})
+
+test('request-context failures are sanitized retryable failures', () => {
+  assert.equal(failureCategory(Error('This promise was created by a request that has since ended, so it can never settle.')), 'request_context_expired')
+})
 
 test('public configuration rejects server keys and a legacy key from another project', () => {
   for (const key of ['sb_secret_private', jwt({ role: 'service_role', ref: 'qa' }), jwt({ role: 'anon', ref: 'other' })]) {

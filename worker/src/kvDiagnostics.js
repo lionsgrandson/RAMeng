@@ -3,6 +3,7 @@ export const sourceEnvironment = Symbol('sourceEnvironment')
 export const operationContext = Symbol('operationContext')
 export const environmentIdentity = env => env[sourceEnvironment] || env
 export function failureCategory(error) {
+  if (/promise was created by a request that has since ended|cannot perform i\/o on behalf of a different request/i.test(String(error?.message || ''))) return 'request_context_expired'
   if (/quota|daily.*limit|limit.*exceed/i.test(String(error?.message || ''))) return 'quota_exceeded'
   if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout'
   return error?.category || 'temporarily_unavailable'
@@ -35,9 +36,11 @@ export function observeKv(env, context) {
 }
 
 const pendingReads = new WeakMap()
-// Coalesce only in-flight immutable reads. No stale authorization/config cache.
+// Coalesce only within one invocation. A global environment identity outlives
+// requests: retaining its pending I/O can poison later requests after cancellation.
+// Completed configuration/authorization values are never cached here.
 export async function sharedRead(env, key) {
-  const identity = environmentIdentity(env)
+  const identity = env
   if (!pendingReads.has(identity)) pendingReads.set(identity, new Map())
   const pending = pendingReads.get(identity)
   if (pending.has(key)) return pending.get(key)

@@ -10,7 +10,11 @@ Reloading the affected Chrome tab restored Udi's existing session **without chan
 
 The source of a repeatable recurrence is `src/lib/runtime.ts`: every public-configuration failure silently returned build-time Supabase credentials. This checkout's ignored `.env.local` still contained the old project. Older deployed builds could therefore switch to the dead project after a network, KV, HTTP or JSON failure. A client retains that selected project until reload. Controlled regressions now reproduce those failure classes and verify that credentials are never sent to the fallback project.
 
-The initial failed public-configuration request from the already-open tab was not available retrospectively. Accordingly, a transient configuration failure is a **verified code defect and reproduced mechanism**, but its exact triggering status/timestamp for that tab is not established. We have no evidence that passwords spontaneously changed or that every historical report had this one cause.
+The complete sequence was subsequently reproduced live in a fresh Udi-profile tab on the old production version: `/api/public-config` returned **HTTP 500**, request `f4f73548-0955-4445-89bb-7f37eff26026`, followed by repeated requests to the dead project's token endpoint and a stuck authentication startup. Another correlated request, `0fc55a72-e73b-41a7-9902-132680161bee`, returned `internal_error` and `dependency: worker`. A sanitized Wrangler tail reported **zero KV operations** for that failed invocation. This was not a KV quota rejection.
+
+The Worker also kept pending read promises in a module-level map keyed by the long-lived environment. An abandoned invocation could leave later invocations attached to its unfinished I/O. A real **workerd/Miniflare** regression reproduces a stuck later request with the prior committed source; with request-scoped coalescing, the next invocation independently returns the current configuration. Node regressions separately verify that a hung invocation cannot block its successor. Cloudflare documents the request ownership of I/O and the hazards of canceled promises in its [Workers error reference](https://developers.cloudflare.com/workers/observability/errors/). The production zero-read failure is consistent with this pending-read path; the old Worker's sanitized logs do not retain the original exception message, so that exact runtime message is not claimed as captured.
+
+The two repaired defects form the observed failure chain: failed Worker configuration loading, then silent selection of a dead authentication project. We have no evidence that passwords spontaneously changed or that every historical report had this one cause.
 
 ## Scope and historical findings
 
@@ -20,7 +24,7 @@ The initial failed public-configuration request from the already-open tab was no
 - The reported `/api/admin/config` 403 was reproduced with a valid CRM session. It was an expected developer-only denial used unnecessarily as a frontend capability probe. The new `/api/auth/context` returns only verified developer status and does not retrieve admin settings.
 - Gmail `/changes` 409 was reproduced while Supabase `/user` and CRM workspace access succeeded. Google reconnection is independent of CRM authentication; no Google reconnection was performed in this incident.
 - `MaxListenersExceededWarning` and ObjectMultiplex warnings had `chrome-extension://nkbihfbeogaeaoehlefnkodbefgpgknn/scripts/contentscript.js` as their source. They were not application code.
-- Worker KV reads are coalesced only while in flight and do not cache authorization decisions. Public config and HTML/version responses bypass browser caches. KV exhaustion previously could trigger the unsafe frontend fallback; it now produces a retryable configuration failure. No authentication bypass or stale authorization cache was added.
+- Worker KV reads now coalesce **within an invocation**, retaining no cross-invocation configuration I/O or cached authorization decisions. Public config and HTML/version responses bypass browser caches. KV exhaustion could also trigger the unsafe frontend fallback; it now produces a retryable configuration failure. No authentication bypass or stale authorization cache was added.
 - Repository search found password changes only in the explicit frontend password-setting operation. Worker profile updates send `user_metadata` only; existing-user invitation, membership, permissions, scheduled Google jobs and database migrations do not set passwords. Restore tooling creates only missing identities, requires an empty target workspace, and is not called by deployment or cron.
 
 ## Implemented repair
@@ -34,6 +38,7 @@ The initial failed public-configuration request from the already-open tab was no
 | `src/components/AuthSetup.tsx` | Use the successful sign-in result directly, removing the redundant post-login user request. |
 | `src/lib/authErrors.ts` | Distinguish credentials, unconfirmed email, expiry, rate limiting, network, service outage and configuration errors. Emit sanitized correlation IDs, timestamp, app version and category; never provider messages or credentials. |
 | `worker/src/index.js` | Add authenticated minimal auth context. Refuse project switches through stale admin forms. Validate changed public keys against the current project's Auth service. Preserve developer authorization. |
+| `worker/src/kvDiagnostics.js` | Keep pending reads within one invocation, so abandoned request I/O cannot poison later configuration reads. Classify known expired request-context errors without logging raw exception messages. |
 | Tests, package scripts and CI | Add authentication unit and real-SDK browser lifecycle suites. Live checker uses disposable QA accounts and isolated organizations, verifies existing identity/profile integrity and cleans up only its own records. |
 
 No database migration, production credential change, Supabase Auth configuration change, RLS relaxation or organization-isolation change is required. Deployment preserves existing Worker variables and secrets.
@@ -41,10 +46,10 @@ No database migration, production credential change, Supabase Auth configuration
 ## Local release verification
 
 - TypeScript/lint and frontend build passed. The existing bundle-size advisory remains.
-- Complete Node suite passed: **270/270**, including **23 authentication tests**.
+- Complete Node suite passed: **272/272**, including **25 authentication tests**. The additional real-workerd regression demonstrates the prior failure and repaired behavior.
 - Authentication browser suite passed: **17/17**, using production auth modules and the actual Supabase SDK against intercepted synthetic provider responses. Covers admin/viewer/external login, wrong passwords, repeated unchanged passwords, logout, reload, a real persistent Chromium process close/reopen, concurrent tabs and sign-ins, simulated expiration, refresh rotation, expired cached-token recovery, temporary refresh/service/Worker failures, stale config and organization errors.
 - General browser suite: **93/93**. Dropdown/mobile suite: **87/87** across desktop Chromium, mobile Chromium and WebKit. Project communication suite: **9/9**. Production feedback suite: **8/8**.
-- Integration-status and new-incident browser resilience suites passed. Offline KV consumption regression passed.
+- Integration-status and new-incident browser resilience suites passed. Offline KV consumption regression passed. Independent Worker status bursts correctly count their own KV reads (500 versus the 500-read older baseline); the former cross-request promise shortcut is intentionally removed. Browser coalescing still sends one request for 25 concurrent status consumers. Cron write/list savings and unchanged-draft write suppression remain verified.
 - Disposable PostgreSQL applied setup and all migrations, exercised organization/RLS and permission policies, 50 business-option assertions, feedback workflows and three concurrency scenarios. Passed.
 - Worker bundle/dry run passed. Dependency audit results are recorded in the final release verification below.
 

@@ -76,7 +76,9 @@ try {
     }
     results.push({ name, workload: '10 navigation bursts of 25 concurrent status requests in a warm isolate; excludes browser deduplication', counts })
   }
-  assert.ok(results[4].counts.read < results[3].counts.read)
+  // Raw independent Worker requests must not share request-owned promises.
+  // Browser status coalescing is exercised separately (25 consumers -> 1 request).
+  assert.ok(results[4].counts.read <= results[3].counts.read)
   for (const [name, worker] of [['draft-outage-baseline', (await import(historicalModule('8c8d173', 'worker/src/index.js'))).default], ['draft-outage-current', current]]) {
     const counts = { read: 0, write: 0, delete: 0, list: 0 }
     const values = new Map([

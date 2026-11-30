@@ -11,6 +11,7 @@
     "test": "node --test tests/authentication.test.mjs tests/regression.test.mjs tests/kv-maintenance.test.mjs tests/incident-resilience.test.mjs tests/new-incidents.test.mjs tests/client-feedback.test.mjs tests/inline-choices.test.mjs tests/drive-import.test.mjs tests/project-communication.test.mjs",
     "test:auth": "node --test tests/authentication.test.mjs",
     "test:auth-browser": "node tests/authentication-browser.mjs",
+    "test:auth-worker": "node tests/authentication-workerd.mjs",
     "test:kv-load": "node tests/kv-load.mjs",
     "test:status-browser": "node tests/status-browser.mjs",
     "preview": "vite preview --host 0.0.0.0",

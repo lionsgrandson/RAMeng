@@ -51,7 +51,11 @@ jobs:
           node --check desktop/preload.cjs
           node --check desktop/pdf.cjs
       - name: Production build
+        # Verify request-lifetime behavior in workerd, not only Node mocks.
+        # No external services or production bindings are used.
         run: npm run build
+      - name: Workers authentication request-lifetime regression
+        run: npm run test:auth-worker
       - name: Whitespace check
         run: git diff --check
       - name: Audit application and tooling dependencies

@@ -2173,12 +2173,12 @@ export default {
       }
       return new Response('RAMeng CRM', { status: 200 })
     } catch (error) {
-      const requestedStatus = Number(error?.status || (['quota_exceeded', 'timeout'].includes(failureCategory(error)) ? 503 : 500))
+      const requestedStatus = Number(error?.status || (['quota_exceeded', 'timeout', 'request_context_expired'].includes(failureCategory(error)) ? 503 : 500))
       const status = Number.isInteger(requestedStatus) && requestedStatus >= 400 && requestedStatus <= 599 ? requestedStatus : 500
       // Provider exceptions can contain tokens or message content. Log metadata only.
-      console.error('API request failed', { status, path: new URL(request.url).pathname, requestId, workerVersion, method: request.method, durationMs:Date.now()-started, category: error?.category || (['quota_exceeded','timeout'].includes(failureCategory(error)) || error?.status ? failureCategory(error) : 'internal_error'), dependency: error?.dependency || 'worker', providerStatus: error?.providerStatus, errorName: ['Error','TypeError','SyntaxError','TimeoutError','AbortError'].includes(error?.name) ? error.name : 'Error' })
+      console.error('API request failed', { status, path: new URL(request.url).pathname, requestId, workerVersion, method: request.method, durationMs:Date.now()-started, category: error?.category || (['quota_exceeded','timeout','request_context_expired'].includes(failureCategory(error)) || error?.status ? failureCategory(error) : 'internal_error'), dependency: error?.dependency || 'worker', providerStatus: error?.providerStatus, errorName: ['Error','TypeError','SyntaxError','TimeoutError','AbortError'].includes(error?.name) ? error.name : 'Error' })
       const message = status === 500 ? 'הפעולה נכשלה. נסו שוב מאוחר יותר.' : status === 503 ? 'השירות אינו זמין כרגע. נסו שוב מאוחר יותר.' : error instanceof Error ? error.message : 'הפעולה נכשלה.'
-      const response = apiJson(request, { error: message, requestId, workerVersion, category: error?.category || (['quota_exceeded','timeout'].includes(failureCategory(error)) || error?.status ? failureCategory(error) : 'internal_error'), dependency: error?.dependency || 'worker' }, status)
+      const response = apiJson(request, { error: message, requestId, workerVersion, category: error?.category || (['quota_exceeded','timeout','request_context_expired'].includes(failureCategory(error)) || error?.status ? failureCategory(error) : 'internal_error'), dependency: error?.dependency || 'worker' }, status)
       response.headers.set('x-request-id', requestId)
       response.headers.set('x-worker-version', workerVersion)
       return response
