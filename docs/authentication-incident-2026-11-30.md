@@ -59,6 +59,14 @@ Recent commits `bf1d422`, `1d37abf`, `2929d60`, `304fb3f` and `1e02601` were ins
 
 The pre-incident deployment is Worker version `79a966bc-f220-45c1-a797-9d63730295ee`, frontend `1e0260167622`. Roll back code only with the repository's `rameng` Wrangler profile (inspect `wrangler rollback --help` before execution). **Do not restore old CONFIG, the dead Supabase URL, historical users or a historical whole-workspace snapshot.** Code rollback reintroduces the unsafe fallback, so prefer a forward repair. Preserve current Supabase URL, public key, server secret, memberships and workspace data. No schema rollback is necessary.
 
+If a code rollback is required, the verified command shape is:
+
+```powershell
+node worker/node_modules/wrangler/bin/wrangler.js rollback 79a966bc-f220-45c1-a797-9d63730295ee --config worker/wrangler.toml --profile rameng --message "Authentication incident code rollback"
+```
+
+This command was inspected, not executed.
+
 ## Exact manual QA
 
 1. Use Udi's Chrome profile. Save/close any unsaved composer or form before reloading the production page.
@@ -71,7 +79,9 @@ The pre-incident deployment is Worker version `79a966bc-f220-45c1-a797-9d6373029
 
 ## Remaining limits and prevention
 
-No overnight-duration test is claimed. Time-dependent failures are simulated locally and refresh rotation is additionally checked against the live provider. No real user's plaintext password was requested or retrieved, so unchanged-password tests for existing human users require their own manual entry; Udi's existing session was verified directly. Provider audit history and external jobs outside this repository are not fully audited. The initial runtime-failure event was not retained, so its specific status cannot be reconstructed.
+No overnight-duration test is claimed. Time-dependent failures are simulated locally and refresh rotation is additionally checked against the live provider. No real user's plaintext password was requested or retrieved, so unchanged-password tests for existing human users require their own manual entry; Udi's existing session was verified directly before deployment. Provider audit history and external jobs outside this repository are not fully audited. The initial pre-investigation event was not retained; a later full HTTP-500-to-dead-project reproduction was captured during this investigation.
+
+The post-deployment desktop check in Udi's profile was stopped by the user with Escape, and no further Computer Use was performed. A separate disposable QA production-UI attempt timed out waiting for the logged-in screen. Its QA organization had no initialized workspace, while production RLS deliberately forbids direct authenticated workspace inserts. The operator checker now initializes its isolated workspace through the server credential, and authenticated workspace reads pass for all roles. The UI attempt is **not counted as passed** and a final interactive production UI retry remains unverified. Local/CI browser tests passed, and live provider/Worker authentication checks passed independently. Actual new-invitation email delivery and real-user password-reset emails were not sent; the recovery test used a generated recovery link for a disposable QA identity.
 
 Staging uses the established Worker version-preview workflow and shares existing bindings; disposable organizations isolate QA writes. It is not a separate production-data clone. Browser sessions loaded before this repair need one saved-work reload to acquire the new code. Server-side session validation and database RLS remain authoritative throughout.
 
@@ -79,4 +89,14 @@ Prevent recurrence by keeping credentials out of deployed fallback bundles, reta
 
 ## Final deployment verification
 
-Application commit, CI run, deployment versions, byte-verification checks, live QA results and user-integrity results will be recorded after the release gates and deployments complete.
+- **Application commit:** `900ef392e4f9669bbd2d2e2577a55fa5f3d7466b`, following `073bb148c4c93f028952d2b755ee44047e2181d0`. Both were pushed to `main`. A subsequent report/operator-fixture-only commit does not change deployed application bytes.
+- **GitHub CI:** [run 46516483211](https://github.com/lionsgrandson/RAMeng/actions/runs/46516483211) completed successfully. Every step passed: TypeScript, 272 Node tests, KV workload, Worker syntax, production build, real-workerd regression, dependency audit gate, disposable PostgreSQL workflows, general browser tests, status resilience, authentication lifecycle, new-incident resilience, dropdown/mobile workflows, mail/task compatibility and project correspondence/calendar tests.
+- **Staging:** `https://staging-rameng-crm.rameng-crm-worker.workers.dev`, Worker version `d236f9a8-78e7-4382-87ed-abf54761d5ef`, frontend `900ef392e4f9`. Established `npm run deploy:staging` workflow completed. **33/33** final deployed-byte/public/security smoke checks, **16/16** live authentication checks and **10/10** bounded concurrent/warm public-configuration requests passed. The earlier first-fix preview also passed its 34 smoke checks and 16 live checks before the request-lifetime fix was added.
+- **Production:** `https://rameng-crm.rameng-crm-worker.workers.dev`, Worker version `c4182c30-6eb7-45c6-9214-c4bca1599e2c`, frontend `900ef392e4f9`. Established `npm run deploy:cloudflare` workflow passed lint, all 272 Node tests, retained prior public assets, built the frontend, installed locked Worker dependencies and deployed with `--profile rameng --keep-vars`. Existing bindings, secrets and all three schedules were retained. **33/33** final deployed-byte/public/security smoke checks and **10/10** bounded concurrent/warm configuration requests passed.
+- **Production live authentication:** **16/16** provider/Worker checks passed with disposable admin, viewer and external identities. Includes repeated unchanged-password login, wrong-password rejection, logout/login, refresh rotation and concurrent refresh, protected endpoints, developer-settings denial, cross-organization denial, authenticated workspace reads, existing-user invitation without credential changes, QA recovery callback/password update, profile changes and membership-permission updates. The recovery test changed only a newly created disposable QA password. No human user's credentials were reset.
+- **Deployment continuity:** A disposable QA identity authenticated before the production rollout. After rollout, sequential assertions verified its original token with Supabase and the new Worker's auth-context endpoint, and successfully refreshed its session without a password change. The subsequent UI attempt failed as described above, so the combined API/UI operator run is not reported as a wholly passing run. All records from that run were removed.
+- **Existing users:** Before/after fingerprints of IDs, creation times, emails, confirmation times, user metadata and app metadata matched for all **four** original identities. Each live checker removed its three QA identities and both isolated organizations; the continuity run removed its own additional QA identity and organization. No original user was deleted, recreated, renamed or re-permissioned by this work. Password hashes were neither read nor exported.
+- **Database/infrastructure:** No migration or production Auth-setting/credential change was made. Worker public configuration continues to use the active Supabase project; the successful live existing-user invitation also verifies that the server's administrative credential works against that project.
+- **Dependency risks:** The high/critical audit gates passed. Local audit still reports two moderate frontend findings and seven moderate desktop-tooling findings; Worker audit reports zero vulnerabilities. No unrelated dependency upgrade was bundled into this authentication repair.
+
+Sanitized machine-readable evidence is retained locally under ignored `artifacts/audit`: `authentication-browser.json`, `authentication-live-staging.json`, `authentication-live-production.json`, `authentication-staging-warm-requests.json`, `authentication-production-warm-requests.json`, and the dated `auth-staging-final`/`auth-production-final` smoke files. No passwords, bearer tokens, refresh tokens or server keys are included in these evidence files.

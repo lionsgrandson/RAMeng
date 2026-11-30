@@ -45,6 +45,12 @@ try {
   // Only these random, clearly marked QA organizations can be removed below.
   const organizations = await admin.from('organizations').insert([{ id: orgId, name: `QA auth incident ${runId}` }, { id: otherOrgId, name: `QA auth isolation ${runId}` }])
   assert.equal(organizations.error, null); qaOrganizationsCreated = true
+  // Production RLS intentionally forbids direct authenticated workspace inserts.
+  // Initialize the isolated QA fixture through the server credential, as normal
+  // organization provisioning does, before exercising authenticated reads.
+  const empty = Object.fromEntries(['categories', 'meetingSummaries', 'contacts', 'deals', 'projects', 'tasks', 'events', 'files', 'quotes', 'team', 'taskColumns', 'taskStatuses', 'checklistTemplates', 'reports', 'reportTemplates', 'audit', 'clientNotes'].map(key => [key, []]))
+  empty.settings = { organizationName: `QA auth incident ${runId}` }
+  assert.equal((await admin.from('workspace_state').insert({ org_id: orgId, data: empty, version: 1 })).error, null)
   for (const role of ['admin', 'viewer', 'external']) {
     const email = `rameng-auth-${role}-${runId}@example.invalid`
     let password = randomBytes(32).toString('base64url')
@@ -75,6 +81,7 @@ try {
       const headers = { authorization: `Bearer ${token}`, 'x-rameng-org': orgId }
       const context = await fetch(`${origin}/api/auth/context`, { headers }); assert.equal(context.status, 200); assert.deepEqual(await context.json(), { isDeveloper: false })
       const denied = await fetch(`${origin}/api/admin/config`, { headers }); assert.equal(denied.status, 403)
+      const workspace = await client.rpc('get_workspace_state', { target_org: orgId }); assert.equal(workspace.error, null); assert.equal(workspace.data.length, 1)
       const isolated = await client.from('memberships').select('org_id').eq('org_id', otherOrgId); assert.equal(isolated.error, null); assert.deepEqual(isolated.data, [])
       const other = await fetch(`${origin}/api/task-deliveries?orgId=${otherOrgId}`, { headers }); assert.equal(other.status, 403)
       assert.equal((await client.auth.getUser()).data.user?.id, id)
