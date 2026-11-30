@@ -61,6 +61,7 @@ export interface MailSendResult { id: string; threadId: string; associationSaved
 export interface ProjectMailLink extends MailProjectContext { threadId: string; subject: string; from: string; to: string; date: string; snippet: string; incoming?: boolean; unread?: boolean }
 export interface TaskDelivery { id: string; task_id: string; contact_id: string; recipient: string; subject: string; body: string; state: string; scheduled_at: string; sent_at?: string; error?: string; revision: number; gmail_thread_id?: string }
 export const integrationsApi = {
+  authContext: () => request<{ isDeveloper: boolean }>('/api/auth/context'),
   taskDeliveries: (orgId: string, taskId: string) => request<{deliveries:TaskDelivery[]}>(`/api/task-deliveries?orgId=${encodeURIComponent(orgId)}&taskId=${encodeURIComponent(taskId)}`),
   queueTaskDelivery: (payload: {orgId:string;taskId:string;contactId:string;recipient:string;subject:string;body:string;requestKey:string;scheduledAt?:string}) => request<{delivery:TaskDelivery}>('/api/task-deliveries',{method:'POST',body:JSON.stringify(payload)}),
   changeTaskDelivery: (payload: {orgId:string;taskId:string;id:string;revision:number;action:'cancel'|'reschedule';scheduledAt?:string}) => request<{ok:true}>('/api/task-deliveries',{method:'PATCH',body:JSON.stringify(payload)}),

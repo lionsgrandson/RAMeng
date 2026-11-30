@@ -3,6 +3,7 @@ const delay = async () => new Promise((resolve) => setTimeout(resolve, 250))
 const qaLinks = () => JSON.parse(localStorage.getItem('qa-project-mail-links') || '[]')
 const qaLink = (payload: any) => { const link = { subject: 'מייל בדיקה', from: 'contractor@example.test', to: 'qa@example.test', date: '2026-10-06T09:00:00Z', snippet: 'תוכן בדיקה', ...payload }; localStorage.setItem('qa-project-mail-links', JSON.stringify([...qaLinks().filter((item: any) => item.threadId !== payload.threadId), link])); return { link } }
 export const integrationsApi = {
+  authContext: async () => ({ isDeveloper: false }),
   rewrite: async (text:string) => ({text:text + ' — נוסח משופר לבדיקה'}),
   downloadDrive: async () => ({name:'תוכנית.pdf',type:'application/pdf',data:btoa('%PDF-1.4 QA')}),
   mailChanges: async (historyId: string) => ({historyId,changed:false,reset:false}),

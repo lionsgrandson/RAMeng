@@ -7,6 +7,8 @@ import type { Workspace, InspectionReport } from '../types'
 import { cloneWorkspace, hydrateWorkspace } from '../seed'
 import type { StoredPermissions } from './permissions'
 import { authRedirectUrl } from './runtime'
+import { loadRuntimeConfig } from './runtime'
+import { authenticationError } from './authErrors'
 import { normalizeChoice, type BusinessFamily, type BusinessOption } from './businessOptions'
 
 export async function listBusinessOptions(orgId: string): Promise<BusinessOption[]> {
@@ -71,6 +73,7 @@ export function configureBackend(config: RuntimeConfig) {
     : ''
 
   if (!nextConfigKey) {
+    if (client) { void client.auth.stopAutoRefresh(); void client.removeAllChannels() }
     client = null
     clientConfigKey = ''
     return
@@ -78,6 +81,7 @@ export function configureBackend(config: RuntimeConfig) {
 
   if (client && clientConfigKey === nextConfigKey) return
 
+  if (client) { void client.auth.stopAutoRefresh(); void client.removeAllChannels() }
   client = createClient(config.supabaseUrl, config.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   })
@@ -89,22 +93,41 @@ export const getRuntime = () => runtime
 
 export async function getCurrentUser(): Promise<User | null> {
   if (!client) return null
-  const { data } = await client.auth.getUser()
+  const { data, error } = await client.auth.getUser()
+  if (error) {
+    // Preserve the session on transport errors. Authorization remains enforced
+    // by Supabase RLS and Worker getUser validation on every protected request.
+    if (!error.status || error.status >= 500 || error.status === 429) {
+      const stored = await client.auth.getSession()
+      if (stored.data.session) return stored.data.session.user
+      throw authenticationError(error, 'restore-session')
+    }
+    throw authenticationError(error, 'restore-session')
+  }
   return data.user
+}
+
+async function verifyAuthenticationConfig() {
+  const latest = await loadRuntimeConfig()
+  if (!runtime || !latest.configured || latest.supabaseUrl.replace(/\/$/, '') !== runtime.supabaseUrl.replace(/\/$/, '') || latest.supabaseAnonKey !== runtime.supabaseAnonKey) {
+    throw authenticationError({ code: 'configuration_changed' }, 'runtime-config')
+  }
 }
 
 export async function signIn(email: string, password: string) {
   if (!client) throw new Error('השירות אינו זמין כרגע.')
+  await verifyAuthenticationConfig()
   const { data, error } = await client.auth.signInWithPassword({ email, password })
-  if (error) throw localizedBackendError(error, 'ההתחברות נכשלה')
+  if (error) throw authenticationError(error)
   return data.user
 }
 
 export async function requestPasswordReset(email: string) {
   if (!client) throw new Error('השירות אינו זמין כרגע.')
+  await verifyAuthenticationConfig()
   const redirectTo = authRedirectUrl('/?invite=1')
   const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo })
-  if (error) throw localizedBackendError(error, 'שליחת קישור האיפוס נכשלה')
+  if (error) throw authenticationError(error, 'password-reset')
 }
 
 export async function updatePassword(password: string) {

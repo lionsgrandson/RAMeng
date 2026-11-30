@@ -170,6 +170,7 @@ const appendAutomaticAudit = (current: Workspace, next: Workspace, actor: string
 
 export default function App() {
   const [runtime, setRuntime] = useState<RuntimeConfig | null>(null)
+  const [startupError, setStartupError] = useState('')
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [workspace, setWorkspace] = useState<Workspace>(cloneWorkspace())
   const [orgId, setOrgId] = useState('local')
@@ -229,6 +230,7 @@ export default function App() {
   useEffect(() => {
     let active = true
     let unsubscribeAuth: (() => void) | undefined
+    let authRevision = 0
 
     void loadRuntimeConfig().then((config) => {
       if (!active) return
@@ -241,17 +243,23 @@ export default function App() {
         return
       }
 
+      const revision = authRevision
       void getCurrentUser().then((currentUser) => {
-        if (active) setUser(currentUser)
-      }).catch(() => { if (active) setUser(null) })
+        if (active && revision === authRevision) setUser(currentUser)
+      }).catch((error: unknown) => {
+        if (active && revision === authRevision) setStartupError(error instanceof Error ? error.message : 'לא ניתן לבדוק את ההתחברות. נסו שוב.')
+      })
 
       const backend = getBackend()
       if (backend) {
         const { data } = backend.auth.onAuthStateChange((_event, session) => {
-          if (active) setUser(session?.user || null)
+          authRevision++
+          if (active) { setUser(session?.user || null); setStartupError('') }
         })
         unsubscribeAuth = () => data.subscription.unsubscribe()
       }
+    }).catch((error: unknown) => {
+      if (active) setStartupError(error instanceof Error ? error.message : 'לא ניתן לטעון את הגדרות ההתחברות.')
     })
 
     return () => {
@@ -271,8 +279,8 @@ export default function App() {
       return
     }
     let active = true
-    void integrationsApi.adminConfig()
-      .then((config) => { if (active) { setIsDeveloper(Boolean(config.supabaseUrl)); setDeveloperResolved(true) } })
+    void integrationsApi.authContext()
+      .then((context) => { if (active) { setIsDeveloper(context.isDeveloper); setDeveloperResolved(true) } })
       .catch(() => { if (active) { setIsDeveloper(false); setDeveloperResolved(true) } })
     return () => { active = false }
   }, [user?.id, runtime, role])
@@ -552,10 +560,11 @@ export default function App() {
   const openReport = (id: string, itemId: string | null = null) => permissions.reports.view ? applyRoute({ page: 'reports', reportId: id, reportItemId: itemId || undefined }) : setPermissionNotice('אין הרשאת צפייה בדוחות')
   const openUrgent = () => permissions.tasks.view ? applyRoute({ page: 'tasks', attention: true }) : setPermissionNotice('אין הרשאת צפייה במשימות')
 
+  if (startupError) return <div className="auth-screen"><section className="login-card"><h1>לא ניתן לבדוק את ההתחברות</h1><div className="error-banner">{startupError}</div><button className="secondary" onClick={() => window.location.reload()}>ניסיון מחדש</button></section></div>
   if (!runtime) return <div className="app-loading"><span className="ram-logo-shell loading-logo-shell"><img src="/ram-engineering-logo.png" alt="ר.א.ם הנדסה" width="1024" height="276" decoding="async" fetchPriority="high" /></span><span>טוען מערכת...</span></div>
   if (!runtime.configured) return <SetupScreen />
   if (user === undefined) return <div className="app-loading"><span className="ram-logo-shell loading-logo-shell"><img src="/ram-engineering-logo.png" alt="ר.א.ם הנדסה" width="1024" height="276" decoding="async" fetchPriority="high" /></span><span>בודק התחברות...</span></div>
-  if (!user) return <LoginScreen onSuccess={() => void getCurrentUser().then(setUser)} />
+  if (!user) return <LoginScreen onSuccess={setUser} />
   if (inviteMode) return <SetPasswordScreen onSuccess={() => {
     const url = new URL(window.location.href)
     url.searchParams.delete('invite')

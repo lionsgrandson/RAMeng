@@ -445,7 +445,9 @@ test('unavailable browser cache does not prevent a save', async () => {
 
 test('plain-object authentication errors are translated into Hebrew', async (t) => {
   backend.configureBackend({ configured: true, apiBase: '', supabaseUrl: 'https://qa.supabase.co', supabaseAnonKey: 'qa-key' })
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ msg: 'Invalid login credentials', code: 'invalid_credentials' }, { status: 400 }))
+  t.mock.method(globalThis, 'fetch', async url => String(url).endsWith('/api/public-config')
+    ? Response.json({ configured: true, apiBase: '', supabaseUrl: 'https://qa.supabase.co', supabaseAnonKey: 'qa-key' })
+    : Response.json({ msg: 'Invalid login credentials', code: 'invalid_credentials' }, { status: 400 }))
   await assert.rejects(backend.signIn('qa@example.test', 'fake-password'), /המייל או הסיסמה שגויים/)
 })
 

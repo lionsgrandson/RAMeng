@@ -5,6 +5,7 @@ import { requestPasswordReset, signIn, updatePassword } from '../lib/backend'
 import PasswordInput from './PasswordInput'
 import { Field } from './common'
 import { invitationUrlError } from '../lib/runtime'
+import type { User } from '@supabase/supabase-js'
 
 function authErrorMessage(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : ''
@@ -68,7 +69,7 @@ export function SetupScreen() {
   </div>
 }
 
-export function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
+export function LoginScreen({ onSuccess }: { onSuccess: (user: User | null) => void }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -85,8 +86,8 @@ export function LoginScreen({ onSuccess }: { onSuccess: () => void }) {
         await requestPasswordReset(String(data.get('email') || ''))
         setMessage('אם קיים חשבון עם המייל הזה, נשלח אליו קישור להגדרת סיסמה חדשה.')
       } else {
-        await signIn(String(data.get('email') || ''), String(data.get('password') || ''))
-        onSuccess()
+        const user = await signIn(String(data.get('email') || ''), String(data.get('password') || ''))
+        onSuccess(user)
       }
     } catch (e) {
       setError(authErrorMessage(e, resetMode ? 'שליחת קישור האיפוס נכשלה' : 'ההתחברות נכשלה'))

@@ -14,6 +14,7 @@ import { calendarRequestId, handleCalendarMutation, invalidateCalendarCache } fr
 import { handleTaskCalendarSync } from './taskCalendarSync.js'
 import { enqueueApplicationError, deliverApplicationError } from './applicationErrors.js'
 import { projectContactEmails } from '../../shared/projectContacts.js'
+import { publicAuthConfigurationError } from '../../shared/authConfiguration.js'
 import { readCalendarProjectLinks, calendarProjectReference, saveCalendarProjectLink } from './calendarProjectLinks.js'
 
 const CONFIG_KEY = 'rameng:admin-config:v1'
@@ -61,6 +62,9 @@ async function saveConfig(env, next) {
 }
 
 function publicConfig(config) {
+  if ((config.supabaseUrl || config.supabaseAnonKey) && publicAuthConfigurationError(config.supabaseUrl, config.supabaseAnonKey)) {
+    throw Object.assign(new Error('הגדרות ההתחברות אינן תקינות.'), { status: 503, category: 'configuration_error' })
+  }
   return {
     configured: Boolean(config.supabaseUrl && config.supabaseAnonKey),
     apiBase: '',
@@ -1882,7 +1886,7 @@ async function handleAdminBootstrap(request, env) {
   const supabaseUrl = cleanString(body.supabaseUrl).replace(/\/$/, '')
   const supabaseAnonKey = cleanString(body.supabaseAnonKey)
   const adminEmails = cleanEmails(body.adminEmails)
-  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl) || supabaseAnonKey.length < 40 || !adminEmails.length) throw Object.assign(new Error('יש לבדוק את פרטי ההגדרה.'), { status: 400 })
+  if (publicAuthConfigurationError(supabaseUrl, supabaseAnonKey) || supabaseAnonKey.length < 40 || !adminEmails.length) throw Object.assign(new Error('יש לבדוק את פרטי ההגדרה.'), { status: 400 })
   const next = {
     organizationName: cleanString(body.organizationName) || 'ר.א.ם הנדסה',
     supabaseUrl,
@@ -1920,6 +1924,20 @@ async function handleAdminConfig(request, env, config) {
   if (request.method !== 'PUT') throw Object.assign(new Error('שיטת הבקשה אינה נתמכת'), { status: 405 })
   const body = await parseBody(request)
   const next = { ...config }
+  // A settings form opened before a cutover must not restore its old project.
+  // Project changes also require a matching server secret: use the backed-up
+  // infrastructure cutover workflow instead of an ordinary settings save.
+  if (body.supabaseUrl !== undefined && cleanString(body.supabaseUrl).replace(/\/$/, '') !== config.supabaseUrl.replace(/\/$/, '')) {
+    throw Object.assign(new Error('שינוי פרויקט ההתחברות דורש תהליך מעבר מבוקר. רעננו את ההגדרות.'), { status: 409, category: 'configuration_changed' })
+  }
+  if (body.supabaseAnonKey !== undefined && cleanString(body.supabaseAnonKey) !== config.supabaseAnonKey) {
+    const key = cleanString(body.supabaseAnonKey)
+    if (publicAuthConfigurationError(config.supabaseUrl, key)) throw Object.assign(new Error('יש להזין מפתח ציבורי תקין.'), { status: 400, category: 'configuration_error' })
+    const check = await upstreamFetch('supabase_auth', `${config.supabaseUrl.replace(/\/$/, '')}/auth/v1/settings`, {
+      signal: AbortSignal.timeout(10000), headers: { apikey: key },
+    })
+    if (!check.ok) throw Object.assign(new Error('המפתח הציבורי אינו מתאים לפרויקט ההתחברות.'), { status: 409, category: 'configuration_error' })
+  }
   for (const key of ['organizationName', 'supabaseUrl', 'supabaseAnonKey', 'googleClientId', 'openaiModel', 'driveRootFolderId']) {
     if (body[key] !== undefined) next[key] = cleanString(body[key])
   }
@@ -1981,6 +1999,10 @@ async function routeApi(request, env) {
   if (request.method === 'GET' && ['/api/google/drive/files', '/api/google/drive/folders'].includes(path)) config = { ...config, dailyGoogleRead: true, forceGoogleRead: url.searchParams.get('force') === 'true' }
 
   if (path === '/api/public-config' && request.method === 'GET') return apiJson(request, publicConfig(config))
+  if (path === '/api/auth/context' && request.method === 'GET') {
+    const user = await getAuthenticatedUser(request, env, config)
+    return apiJson(request, { isDeveloper: isDeveloper(user, config) })
+  }
   if (path === '/api/application-errors' && request.method === 'POST') return handleApplicationError(request, env, config)
   if (path === '/api/task-comments' && ['GET', 'POST'].includes(request.method)) return handleTaskComments(request, env, config)
   if (path === '/api/task-deliveries' && ['GET','POST','PATCH'].includes(request.method)) return handleTaskDeliveries(request,env,config)
