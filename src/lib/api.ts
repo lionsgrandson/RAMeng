@@ -91,6 +91,7 @@ export const integrationsApi = {
   unlinkProjectMail: (payload: MailProjectContext & { threadId: string }) => request<{ ok: true }>('/api/google/gmail/project-links', { method: 'DELETE', body: JSON.stringify(payload) }),
   syncGoogle: (state: { cursor?: string; driveCursor?: string; feedsDone?: boolean; driveDone?: boolean } = {}) => request<{ cursor: string; driveCursor: string; refreshed: number; uploaded: number; failed: number }>('/api/google/sync', { method: 'POST', body: JSON.stringify(state) }),
   mailDraft: (key: string) => request<{ draft: MailDraft | null }>(`/api/google/gmail/draft?key=${encodeURIComponent(key)}`),
+  deleteMailDraft: (key: string) => request<{ ok: boolean }>('/api/google/gmail/draft', { method: 'DELETE', body: JSON.stringify({ key }) }),
   saveMailDraft: (draft: MailDraft) => request<{ draft: MailDraft }>('/api/google/gmail/draft', { method: 'PUT', body: JSON.stringify(draft), keepalive: new TextEncoder().encode(JSON.stringify(draft)).length < 60000 }),
   mailImages: (messageId: string) => request<{ images: Record<string, string> }>(`/api/google/gmail/images?messageId=${encodeURIComponent(messageId)}`),
   mailSignature: () => request<{ html: string; enabled: boolean }>('/api/profile/signature'),
