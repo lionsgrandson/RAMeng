@@ -933,6 +933,16 @@ async function handleGmailDraft(request, env, config) {
   const body = await parseBody(request)
   if (body.ownerId && body.ownerId !== user.id) throw Object.assign(new Error('Draft owner changed; reopen the composer'), { status: 409 })
   const key = await draftKey(user.id, body.key)
+  if (request.method === 'DELETE') {
+    const previous = await readMailDraft(env, key)
+    if (previous?.draftId) {
+      const response = await googleFetch(env, config, user.id, 'https://gmail.googleapis.com/gmail/v1/users/me/drafts/' + encodeURIComponent(previous.draftId), { method: 'DELETE' })
+      if (!response.ok && response.status !== 404) throw Object.assign(new Error('מחיקת הטיוטה ב-Gmail נכשלה'), { status: response.status })
+    }
+    await env.CONFIG.put(`${key}:sent`, JSON.stringify({ at: new Date().toISOString() }))
+    rememberDraft(env, key, null)
+    return apiJson(request, { ok: true })
+  }
   const payload = await buildGmailMessage(body, env, config, user.id, true)
   const previous = await readMailDraft(env, key)
   const saved = { ...body, html: cleanMailHtml(body.html || ''), attachments: validatedAttachments(body.attachments), draftId: cleanString(body.draftId) || previous?.draftId || '', updatedAt: new Date().toISOString(), synced: false }
@@ -2013,7 +2023,7 @@ async function routeApi(request, env) {
     }
     return apiJson(request, { ...reads, driveCursor: uploads.cursor, uploaded: uploads.uploaded, failed: reads.failed + uploads.failed })
   }
-  if (path === '/api/google/gmail/draft' && ['GET', 'PUT'].includes(request.method)) return handleGmailDraft(request, env, config)
+  if (path === '/api/google/gmail/draft' && ['GET', 'PUT', 'DELETE'].includes(request.method)) return handleGmailDraft(request, env, config)
   if (path === '/api/google/gmail/send' && request.method === 'POST') return handleGmailSend(request, env, config)
   if (path === '/api/google/calendar/events' && request.method === 'GET') return handleCalendarList(request, env, config)
   if (path === '/api/google/calendar/tasks/sync' && request.method === 'POST') return handleTaskCalendarSync(request, env, config, { json: apiJson, requireUser, currentMembership, allowed: rolePermissionAllowed, googleFetch })
