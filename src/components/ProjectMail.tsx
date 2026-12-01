@@ -18,6 +18,7 @@ import { Modal } from './common'
 import ProfessionPicker from './ProfessionPicker'
 import BusinessRecordPicker from './BusinessRecordPicker'
 import { taskDeadlineFields } from '../lib/taskTime'
+import { MAIL_REFRESH_INTERVAL_MS, scheduleMailRefresh } from '../lib/mailRefresh'
 
 export default function ProjectMail({ workspace, orgId, project, initialTask, permissions, onProject, setWorkspace, canCreateTask = false, canCreateContact = false, canCreateProject = false, initialCategoryFilter = '', onTask }: {
   onTask?: (id: string) => void; initialCategoryFilter?: string; setWorkspace?: React.Dispatch<React.SetStateAction<Workspace>>; canCreateTask?: boolean; canCreateContact?: boolean; canCreateProject?: boolean; workspace: Workspace; orgId: string; project?: Project; initialTask?: Task | null; permissions: AreaPermissions; onProject?: (id: string) => void
@@ -70,9 +71,11 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const newMail = () => { setSelected(''); setProjectId(project?.id || ''); setTaskId(''); setCategoryIds([]); setComposing(true); setError(''); setNotice('') }
   const backToList = () => { setSelected(''); setComposing(false); mailboxRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' }) }
   const generation = useRef(0); const operation = useRef(false)
+  const nextRefreshAt = useRef(0)
   const tasks = workspace.tasks.filter(task => task.projectId === projectId)
   const association = links.find(link => link.threadId === selected && link.orgId === orgId)
   const refresh = async (more = false, propagate = false) => {
+    nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS
     const version = ++generation.current; setBusy(true); setError('')
     try {
       const result = workspace.projects.length ? await integrationsApi.projectMailLinks(project?.id) : { links: [] }
@@ -115,9 +118,9 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const refreshCurrent = useRef(refresh); refreshCurrent.current = refresh
   const selectedCurrent = useRef(selected); selectedCurrent.current = selected
   useEffect(() => {
-    let active = true; let polling = false; let failures = 0; let nextAt = 0
+    let active = true; let polling = false; let failures = 0
     const refreshMail = async () => {
-      if (!active || polling || document.hidden || !navigator.onLine || operation.current || Date.now() < nextAt) return
+      if (!active || polling || document.hidden || !navigator.onLine || operation.current || Date.now() < nextRefreshAt.current) return
       polling = true
       try {
         if (historyId.current) {
@@ -126,22 +129,21 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
           if (changes.changed) { await refreshCurrent.current(false,true); if(project && changes.historyId)historyId.current=changes.historyId; if (selectedCurrent.current) setThreadReload(value => value + 1) }
           else { historyId.current = changes.historyId; setLastSynced(new Date().toISOString()) }
         } else { await refreshCurrent.current(false,true); if (selectedCurrent.current) setThreadReload(value => value + 1) }
-        failures = 0; nextAt = Date.now() + 60000
-      } catch (error) { if (active) { failures++; nextAt = Date.now() + Math.min(900000, 60000 * 2 ** Math.min(failures, 4)) + Math.random() * 5000; setError((error as Error).message) } }
+        failures = 0; nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS
+      } catch (error) { if (active) { failures++; nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS * 2 ** Math.min(failures - 1, 3); setError((error as Error).message) } }
       finally { polling = false }
     }
-    const recover = () => { nextAt = 0; void refreshMail() }
-    const timer = window.setInterval(() => void refreshMail(), 60000)
-    window.addEventListener('focus', recover)
+    const recover = () => { void refreshMail() }
+    const reconnected = () => { nextRefreshAt.current = 0; recover() }
+    const stopTimer = scheduleMailRefresh(refreshMail, () => nextRefreshAt.current)
     window.addEventListener('online', recover)
     document.addEventListener('visibilitychange', refreshMail)
-    window.addEventListener('rameng-google-synced', recover)
+    window.addEventListener('rameng-google-synced', reconnected)
     return () => {
-      active = false; window.clearInterval(timer)
-      window.removeEventListener('focus', recover)
+      active = false; stopTimer()
       window.removeEventListener('online', recover)
       document.removeEventListener('visibilitychange', refreshMail)
-      window.removeEventListener('rameng-google-synced', recover)
+      window.removeEventListener('rameng-google-synced', reconnected)
     }
   }, [project?.id, orgId])
   useEffect(() => {
@@ -215,7 +217,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const rows = baseRows.filter(row => (!actionableOnly || /לטיפול|נא |נדרש|בקשה|אישור|follow.?up|please|action|request/i.test(`${row.subject} ${row.snippet}`)) && (!project || `${row.subject} ${row.from} ${row.to} ${row.snippet}`.toLowerCase().includes(search.toLowerCase())) && (readFilter === 'all' || (readFilter === 'unread' ? row.unread : !row.unread)) && (!categoryFilter || links.find(link => link.threadId === row.threadId)?.categoryIds?.includes(categoryFilter)))
   const availableCategories = workspace.categories
   return <section ref={mailboxRef} className={`card contact-mail mailbox ${selected || composing ? 'mailbox-reading' : ''} ${composing ? 'mailbox-composing' : ''}`}>
-    <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'} · בדיקת שינויים בכל דקה כשהמסך פתוח{project && ' · התכתבויות עם לקוחות ואנשי קשר בפרויקט, ושיוכים ידניים'}</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
+    <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'} · רענון אוטומטי כל שעתיים כשהמסך פתוח, או בלחיצה על רענון{project && ' · התכתבויות עם לקוחות ואנשי קשר בפרויקט, ושיוכים ידניים'}</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
     {!project && <nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" aria-pressed={folder === 'inbox'} disabled={composeBusy} onClick={() => { backToList(); setFolder('inbox') }}>דואר נכנס</button><button type="button" aria-pressed={folder === 'sent'} disabled={composeBusy} onClick={() => { backToList(); setFolder('sent') }}>דואר יוצא</button></nav>}
     <div className="page-action-row"><button type="button" className="secondary" aria-expanded={showJournal} onClick={() => setShowJournal(value => !value)}>יומן תקשורת ארגוני</button><button type="button" className="secondary" aria-pressed={actionableOnly} onClick={() => setActionableOnly(value => !value)}>מיילים מוצעים לטיפול (לפי מילות מפתח)</button></div>
     {actionableOnly && <p>הצעות לפי מילים בנושא ובתקציר בלבד. בדקו את ההודעה ואשרו ידנית כל משימה.</p>}

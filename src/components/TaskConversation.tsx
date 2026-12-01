@@ -5,12 +5,15 @@ import { integrationsApi, type GmailApiMessage } from '../lib/api'
 import EmailMessage from './EmailMessage'
 import { MailComposer } from './GoogleCommunication'
 import { replyRecipients } from '../lib/mailReply'
+import { MAIL_REFRESH_INTERVAL_MS, scheduleMailRefresh } from '../lib/mailRefresh'
 
 export default function TaskConversation({ task, workspace, orgId, canSend }: { task: Task; workspace: Workspace; orgId: string; canSend: boolean }) {
   const [messages, setMessages] = useState<GmailApiMessage[]>([]); const [threadId, setThreadId] = useState(''); const [mailboxEmail, setMailboxEmail] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<'reply' | 'all' | 'forward' | 'new' | ''>(''); const mounted = useRef(true)
+  const nextRefreshAt = useRef(0)
   const load = async () => {
     setBusy(true); setError('')
+    nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS
     try {
       const actor = await getCurrentUser()
       if (!actor) throw new Error('נדרשת התחברות')
@@ -24,7 +27,7 @@ export default function TaskConversation({ task, workspace, orgId, canSend }: { 
       if (result.messages.some(message => message.unread)) { const read = await integrationsApi.readMail(id); if (read.unreadCount !== null) window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: read.unreadCount })) }
     } catch (error) { if (mounted.current) setError((error as Error).message) } finally { if (mounted.current) setBusy(false) }
   }
-  useEffect(() => { mounted.current = true; void load(); const timer = window.setInterval(() => { if (!document.hidden && navigator.onLine) void load() }, 60000); return () => { mounted.current = false; window.clearInterval(timer) } }, [task.id])
+  useEffect(() => { mounted.current = true; void load(); const stopTimer = scheduleMailRefresh(async () => { if (!document.hidden && navigator.onLine) await load() }, () => nextRefreshAt.current); return () => { mounted.current = false; stopTimer() } }, [task.id])
   const last = messages.filter(message => message.incoming !== false).at(-1) || messages.at(-1)
   const recipients=replyRecipients(messages,mailboxEmail,mode==='all')
   const to = mode === 'new' ? workspace.contacts.find(contact => contact.id === task.externalContactId)?.email || task.emailTo || '' : mode === 'forward' ? '' : recipients.to

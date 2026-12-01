@@ -87,6 +87,10 @@ jobs:
         run: npm run test:new-incidents-browser
         env:
           RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
+      - name: Email two-hour and manual refresh cadence
+        run: node tests/mail-refresh-browser.mjs
+        env:
+          RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
       - name: Inline dropdown persistence and mobile workflows
         run: npm run test:inline-choices-browser
         env:
