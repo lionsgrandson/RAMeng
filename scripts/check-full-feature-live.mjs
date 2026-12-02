@@ -37,7 +37,7 @@ if(process.argv[2]==='backup'){
 }else if(process.argv[2]==='qa'){
  const origin=process.env.RAMENG_AUDIT_ORIGIN || 'https://staging-rameng-crm.rameng-crm-worker.workers.dev'
  assert.match(origin,/^https:\/\/(?:staging-)?rameng-crm\.rameng-crm-worker\.workers\.dev$/)
- const runId=randomBytes(6).toString('hex'),orgId=randomUUID(),created=[],clients=[],results=[]
+ const runId=randomBytes(6).toString('hex'),orgId=randomUUID(),created=[],clients=[],results=[],observations=[]
  let orgCreated=false
  const checked=async(name,run)=>{await run();results.push({name,passed:true});console.log('PASS '+name)}
  const runtime=await (await import('vite')).createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[],entries:[]},server:{middlewareMode:true,hmr:false},appType:'custom'})
@@ -95,6 +95,13 @@ if(process.argv[2]==='backup'){
    const reloaded=await (await qa.call('/api/google/gmail/draft-v2?key='+encodeURIComponent(key))).json();assert.equal(reloaded.draft,null);assert.ok(reloaded.revision>savedRevision)
   })
   if(process.env.RAMENG_AUDIT_BROWSER==='true')await (await import('../tests/full-feature-live-ui.mjs')).liveFeatureBrowser({origin,qa,orgId,checked})
+  if(process.env.RAMENG_AUDIT_REWRITE==='true'){
+   const status=await qa.call('/api/integrations/status');const configuration=status.ok?await status.json():{}
+   const response=await qa.call('/api/ai/rewrite','POST',{text:'שלום, אשמח לקבל את התכנית המעודכנת עד מחר. תודה.',mode:'mail-professional'})
+   const result=await response.json();const available=response.status===200&&typeof result.text==='string'&&result.text.length>0
+   observations.push({capability:'Existing approved Hebrew mail rewrite provider',available,status:response.status,existingOpenaiConfigured:configuration.openai?.configured===true,...(available?{generatedCharacters:result.text.length}:{reason:result.error})})
+   console.log(`${available?'VERIFIED':'BLOCKED'} existing mail rewrite provider: HTTP ${response.status}`)
+  }
  }finally{
   // Delete only the random QA identities just created, never a pre-existing user.
   for(const client of clients)await client.auth.signOut().catch(()=>{})
@@ -103,7 +110,7 @@ if(process.argv[2]==='backup'){
   assert.equal((await admin.from('organizations').select('id').eq('id',orgId)).data.length,0)
   results.push({name:'Disposable QA identities, mailbox records, workspace and organization removed',passed:true})
   const version=await (await fetch(origin+'/app-version.json')).json()
-  await writeFile(`artifacts/audit/full-feature-live-${origin.includes('staging-')?'staging':'production'}.json`,JSON.stringify({origin,version,checkedAt:new Date().toISOString(),results},null,2))
+  await writeFile(`artifacts/audit/full-feature-live-${origin.includes('staging-')?'staging':'production'}.json`,JSON.stringify({origin,version,checkedAt:new Date().toISOString(),results,observations},null,2))
  }
  console.log(`${results.length}/${results.length} live full-feature checks passed`)
 }else throw Error('Use backup, integrity or qa')

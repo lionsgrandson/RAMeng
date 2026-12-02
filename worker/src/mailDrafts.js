@@ -2,8 +2,8 @@ import {readDraftRecord,seedDraftRecord,claimDraft,finishDraft,recentDrafts,prov
 
 async function providerDraft(id,user,env,config,deps,full=true) {
  const response=await deps.googleFetch(env,config,user.id,`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(id)}?format=full`)
- if(response.status===404) throw Object.assign(new Error('הטיוטה אינה קיימת עוד ב-Gmail. רעננו את רשימת הטיוטות.'),{status:404})
- if(!response.ok) throw Object.assign(new Error('טעינת טיוטת Gmail נכשלה'),{status:response.status})
+ if(response.status===404){await response.body?.cancel().catch(()=>{});throw Object.assign(new Error('הטיוטה אינה קיימת עוד ב-Gmail. רעננו את רשימת הטיוטות.'),{status:404})}
+ if(!response.ok){await response.body?.cancel().catch(()=>{});throw Object.assign(new Error('טעינת טיוטת Gmail נכשלה'),{status:response.status})}
  const result=await response.json(), message=deps.normalize(result.message)
  if(!full)return {...message,draftId:result.id,body:'',htmlBody:'',unread:false}
  const header=name=>result.message.payload?.headers?.find(row=>row.name.toLowerCase()===name)?.value || ''
@@ -80,9 +80,19 @@ export async function handleDraftList(request,env,config,deps) {
  if(!Number.isSafeInteger(offset)||offset<0||offset>100000)throw Object.assign(new Error('עמוד טיוטות אינו תקין'),{status:400})
  let legacyCursor=''
  if(env.CONFIG.list && deps.legacy && !url.searchParams.get('pageToken')){
-  const page=await env.CONFIG.list({prefix:`mail-draft:${user.id}:`,limit:100,...(url.searchParams.get('legacyCursor')?{cursor:url.searchParams.get('legacyCursor')}:{})})
-  for(const record of page.keys){if(!/:[0-9a-f]{64}$/.test(record.name))continue;if(await readDraftRecord(admin,user.id,record.name))continue;const data=await deps.legacy(env,record.name);if(data?.key && (!data.draftId || !(await providerDraftRecords(admin,user.id,[data.draftId])).length))await seedDraftRecord(admin,user.id,record.name,data.key,data)}
-  legacyCursor=page.list_complete?'':page.cursor || ''
+  // Gmail metadata can consume 21 subrequests itself. Stay below the Free
+  // Worker budget even when legacy drafts require three KV reads plus DB I/O.
+  const cursor=url.searchParams.get('legacyCursor')==='initial'?'':url.searchParams.get('legacyCursor') || ''
+  const page=await env.CONFIG.list({prefix:`mail-draft:${user.id}:`,limit:3,...(cursor?{cursor}:{})})
+  let migrated=0,pageComplete=true
+  for(const record of page.keys){
+   if(!/:[0-9a-f]{64}$/.test(record.name))continue
+   if(await readDraftRecord(admin,user.id,record.name))continue
+   if(migrated>=2){pageComplete=false;break}
+   const data=await deps.legacy(env,record.name)
+   if(data?.key && (!data.draftId || !(await providerDraftRecords(admin,user.id,[data.draftId])).length)){await seedDraftRecord(admin,user.id,record.name,data.key,data);migrated++}
+  }
+  legacyCursor=pageComplete?(page.list_complete?'':page.cursor || ''):(cursor || 'initial')
  }
  const recent=await recentDrafts(admin,user.id,offset,query),local=recent.slice(0,100)
  const api=new URL('https://gmail.googleapis.com/gmail/v1/users/me/drafts');api.searchParams.set('maxResults','20')
@@ -94,11 +104,14 @@ export async function handleDraftList(request,env,config,deps) {
   if(!response.ok)throw Object.assign(new Error('טעינת טיוטות Gmail נכשלה'),{status:response.status})
   const body=await response.json();nextPageToken=body.nextPageToken || ''
   const linked=await providerDraftRecords(admin,user.id,(body.drafts || []).map(draft=>draft.id))
-  provider=await Promise.all((body.drafts || []).map(async draft=>{
+  const outcomes=await Promise.allSettled((body.drafts || []).map(async draft=>{
    const message=await providerDraft(draft.id,user,env,config,deps,false)
    const matched=local.find(row=>row.draftId===draft.id) || linked.find(row=>row.provider_id===draft.id)
    return {...message,draftKey:matched?.context || `gmail:${draft.id}`,revision:matched?.revision || 0}
   }))
+  provider=outcomes.filter(result=>result.status==='fulfilled').map(result=>result.value)
+  const failed=outcomes.filter(result=>result.status==='rejected' && result.reason?.status!==404).length
+  if(failed)warning=`טעינת ${failed} טיוטות Gmail לא הושלמה. שאר הטיוטות זמינות; אפשר לנסות רענון נוסף.`
  }catch(error){warning=error.message}
  const localOnly=url.searchParams.get('pageToken')?[]:local.filter(row=>(warning || !row.draftId || row.synced===false || row.synced==='false') && !provider.some(item=>item.draftKey===row.context)).map(row=>({id:row.key,threadId:'',subject:row.subject || '',from:'טיוטה שמורה',to:row.to || '',date:row.updated_at,snippet:row.synced===true || row.synced==='true'?'עותק שמור במערכת':'טרם סונכרנה ל-Gmail',unread:false,draftKey:row.context,draftId:row.draftId || undefined,revision:row.revision}))
  return deps.json(request,{messages:[...localOnly,...provider],nextPageToken,unreadCount:null,warning,nextLocalOffset:recent.length>100?offset+100:null,legacyCursor})

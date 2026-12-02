@@ -91,6 +91,27 @@ test('draft listing keeps local-only drafts available during Google reconnection
  const response=await handleDraftList(new Request('https://qa.test/api/google/gmail/drafts'),f.env,{},f.deps)
  const result=await response.json();assert.equal(result.messages.length,1);assert.equal(result.messages[0].subject,'Local subject');assert.ok(result.warning)
 })
+test('legacy draft import fits the Worker budget and resumes the same page without skipping records',async()=>{
+ const f=draftFixture(),keys=['a','b','c'].map(letter=>`mail-draft:owner:${letter.repeat(64)}`)
+ f.env.CONFIG.list=async options=>{assert.equal(options.limit,3);return {keys:keys.map(name=>({name})),list_complete:true}}
+ f.deps.legacy=async(_env,key)=>({key:'legacy:'+keys.indexOf(key),subject:'Saved local draft',to:'qa@example.test'})
+ const first=await (await handleDraftList(new Request('https://qa.test/api/google/gmail/drafts'),f.env,{},f.deps)).json()
+ assert.equal(f.tables.mail_draft_records.length,2);assert.equal(first.legacyCursor,'initial')
+ const next=await (await handleDraftList(new Request('https://qa.test/api/google/gmail/drafts?legacyCursor=initial'),f.env,{},f.deps)).json()
+ assert.equal(f.tables.mail_draft_records.length,3);assert.equal(next.legacyCursor,'')
+ assert.equal(new Set(f.tables.mail_draft_records.map(row=>row.context)).size,3)
+})
+test('a disappeared or temporarily unavailable Gmail draft does not discard successfully loaded rows',async()=>{
+ const f=draftFixture()
+ f.deps.googleFetch=async(_env,_config,_owner,url)=>{
+  if(new URL(url).pathname.endsWith('/drafts'))return Response.json({drafts:[{id:'good'},{id:'gone'},{id:'unavailable'}],nextPageToken:'next'})
+  if(url.includes('/gone?'))return new Response(null,{status:404})
+  if(url.includes('/unavailable?'))return new Response(null,{status:503})
+  return Response.json({id:'good',message:{id:'message',threadId:'thread',subject:'Available draft',payload:{headers:[]}}})
+ }
+ const result=await (await handleDraftList(new Request('https://qa.test/api/google/gmail/drafts'),f.env,{},f.deps)).json()
+ assert.equal(result.messages.length,1);assert.equal(result.messages[0].draftId,'good');assert.equal(result.nextPageToken,'next');assert.match(result.warning,/1 טיוטות/)
+})
 test('duplicate send keys are claimed atomically and successful receipts are replayed without another send',async()=>{
  const {admin}=memoryDatabase(),key=crypto.randomUUID()
  const first=await beginSend(admin,'owner',key,'hash')
