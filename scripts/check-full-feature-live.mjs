@@ -40,7 +40,10 @@ if(process.argv[2]==='backup'){
  const runId=randomBytes(6).toString('hex'),orgId=randomUUID(),created=[],clients=[],results=[]
  let orgCreated=false
  const checked=async(name,run)=>{await run();results.push({name,passed:true});console.log('PASS '+name)}
- const empty=Object.fromEntries(['categories','meetingSummaries','contacts','deals','projects','tasks','events','files','quotes','team','taskColumns','taskStatuses','checklistTemplates','reports','reportTemplates','audit','clientNotes'].map(key=>[key,[]]));empty.settings={organizationName:`QA full audit ${runId}`,timeZone:'Asia/Jerusalem'}
+ const runtime=await (await import('vite')).createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[],entries:[]},server:{middlewareMode:true,hmr:false},appType:'custom'})
+ let empty
+ try{empty=(await runtime.ssrLoadModule('/src/seed.ts')).cloneWorkspace()}finally{await runtime.close()}
+ empty.settings={...empty.settings,organizationName:`QA full audit ${runId}`,timeZone:'Asia/Jerusalem'}
  try{
   assert.equal((await admin.from('organizations').insert({id:orgId,name:`QA full audit ${runId}`})).error,null);orgCreated=true
   assert.equal((await admin.from('workspace_state').insert({org_id:orgId,data:empty,version:1})).error,null)

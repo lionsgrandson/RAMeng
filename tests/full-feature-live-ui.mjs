@@ -8,6 +8,7 @@ export async function liveFeatureBrowser({origin,qa,orgId,checked}){
  const browser=await chromium.launch({headless:true})
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage()
  page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(60000)
+ page.on('response',async response=>{if(response.url().endsWith('/rpc/save_workspace_state')&&response.status()>=400){const failure=await response.json().catch(()=>({}));console.log('QA workspace save rejection: '+JSON.stringify({status:response.status(),code:failure.code,message:failure.message}))}})
  const load=async()=>{const result=await qa.client.rpc('get_workspace_state',{target_org:orgId});assert.equal(result.error,null);return result.data[0].data}
  try{
   await page.goto(origin+'/#app?page=tasks');await page.locator('input[name=email]').fill(qa.email);await page.locator('input[name=password]').fill(qa.password);await page.getByRole('button',{name:'כניסה',exact:true}).click();await page.locator('.topbar').waitFor()
@@ -31,9 +32,13 @@ export async function liveFeatureBrowser({origin,qa,orgId,checked}){
   })
   await checked('deployed browser restores and discards its local draft without sending mail',async()=>{
    const key='compose:qa-ui-local',response=await qa.call('/api/google/gmail/draft-v2','PUT',{key,revision:0,ownerId:qa.id,requestKey:crypto.randomUUID(),to:'qa@example.invalid',subject:'QA UI unsent draft',body:'Harmless unsent QA text',html:'<p>Harmless unsent QA text</p>',attachments:[]});assert.equal(response.status,200)
-   await page.goto(origin+'/#app?page=inbox');await page.getByRole('button',{name:'טיוטות',exact:true}).click();await page.locator('.draft-row .mailbox-row').filter({hasText:'QA UI unsent draft'}).click();await page.getByLabel('נושא',{exact:true}).waitFor();assert.equal(await page.getByLabel('נושא',{exact:true}).inputValue(),'QA UI unsent draft')
+   await page.goto(origin+'/#app?page=inbox');await page.getByRole('button',{name:'טיוטות',exact:true}).click();await page.locator('.draft-row .mailbox-row').filter({hasText:'QA UI unsent draft'}).click();await page.locator('.tiptap[contenteditable=true]').waitFor();assert.equal(await page.getByLabel('נושא',{exact:true}).inputValue(),'QA UI unsent draft')
    page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'מחיקת טיוטה',exact:true}).click();await page.getByRole('button',{name:'רענון טיוטות',exact:true}).waitFor();await page.locator('.mail-compose').waitFor({state:'hidden'})
    const restored=await (await qa.call('/api/google/gmail/draft-v2?key='+encodeURIComponent(key))).json();assert.equal(restored.draft,null)
   })
+ }catch(error){
+  await page.screenshot({path:`artifacts/audit/full-feature-live-ui-${origin.includes('staging-')?'staging':'production'}-failure.png`,fullPage:true}).catch(()=>{})
+  console.log('QA browser alerts: '+JSON.stringify(await page.locator('.error-banner').allTextContents().catch(()=>[])))
+  throw error
  }finally{await context.close();await browser.close()}
 }
