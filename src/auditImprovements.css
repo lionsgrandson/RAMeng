@@ -1,0 +1,20 @@
+/* Compact actions and bounded data surfaces, adapted from CodeCrafterCRM's
+   crmUsability/mobileDataDensity patterns while retaining RAMENG's RTL theme. */
+.draft-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--line);gap:8px}
+.mailbox .draft-row .mailbox-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:8px;min-height:48px;width:100%;text-align:start;border:0;background:transparent;overflow-wrap:anywhere}
+.draft-row .mailbox-row>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.draft-folder>.toolbar{padding:8px 12px;gap:8px;flex-wrap:wrap}
+.draft-folder>.toolbar input{min-width:0;flex:1 1 220px}
+.draft-list{max-height:65dvh;overflow:auto}
+.task-table-wrap{overscroll-behavior-inline:contain}
+.task-table-wrap .task-row-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-items:center}
+.task-table-wrap .task-row-actions .secondary{min-height:30px;padding:4px 6px;font-size:12px;white-space:normal}
+.task-table-wrap.table-density-compact td{padding-block:4px}
+.task-detail-tabs{position:sticky;inset-block-start:0;background:var(--surface);z-index:2}
+@media(max-width:700px){
+ .draft-list{max-height:none}
+ .draft-row{grid-template-columns:minmax(0,1fr)}
+ .mailbox .draft-row .mailbox-row{grid-template-columns:minmax(0,1fr) auto;min-height:64px}
+ .draft-row>.secondary{justify-self:end;margin-inline:8px;margin-block-end:6px}
+ .task-table-wrap .task-row-actions .secondary{min-height:40px}
+}

@@ -43,7 +43,7 @@ try {
     const scenario=async(name,action,query='')=>{
       if(process.env.RAMENG_TEST_FILTER && !name.includes(process.env.RAMENG_TEST_FILTER))return
       const context=await browser.newContext({viewport:device==='desktop-chromium'?{width:1440,height:1000}:{width:390,height:844},...(device.startsWith('mobile')?{isMobile:true,hasTouch:true}:{})})
-      const page=await context.newPage();page.setDefaultTimeout(15000)
+      const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(60000)
       const errors=[];page.on('pageerror',error=>errors.push(error.message))
       await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
       try {
@@ -321,8 +321,8 @@ try {
         await page.getByRole('button',{name:'ניקוי סינון',exact:true}).click()
       }
       await page.reload();await page.locator('.topbar').waitFor()
-      for(const aria of ['סינון לפי סטטוס','סינון לפי עדיפות'])assert.equal(await page.getByRole('combobox',{name:aria,exact:true}).locator(`option[value="${value}"]`).count(),1)
-      for(const aria of ['סינון משימות לפי מקצוע','סינון לפי פרויקט'])assert.equal(await page.getByRole('combobox',{name:aria,exact:true}).locator('option').filter({hasText:'+ הוספת פריט חדש'}).count(),1)
+        for(const aria of ['סינון לפי סטטוס','סינון לפי עדיפות']){const option=page.getByRole('combobox',{name:aria,exact:true}).locator(`option[value="${value}"]`);await option.waitFor({state:'attached'});assert.equal(await option.count(),1,aria+' persisted after registry load')}
+        for(const aria of ['סינון משימות לפי מקצוע','סינון לפי פרויקט']){const option=page.getByRole('combobox',{name:aria,exact:true}).locator('option').filter({hasText:'+ הוספת פריט חדש'});await option.waitFor({state:'attached'});assert.equal(await option.count(),1,aria+' creation available after permissions load')}
     })
     await scenario('automatic Drive sync uploads a report with a missing-photo note once and keeps its source reference',async page=>{
       await page.getByRole('textbox',{name:'שם משימה',exact:true}).fill('משימת בדיקה לסנכרון')

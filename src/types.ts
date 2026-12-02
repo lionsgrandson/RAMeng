@@ -145,6 +145,7 @@ export interface Quote {
 }
 
 export interface TeamMember {
+  staffOnly?: boolean
   id: ID
   name: string
   email: string

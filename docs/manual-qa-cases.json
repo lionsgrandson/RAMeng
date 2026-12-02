@@ -1,0 +1,829 @@
+[
+  {
+    "id": "QA-AUTH-01",
+    "family": "QA-AUTH",
+    "name": "Repeated unchanged-password login, logout and wrong-password handling",
+    "page": "Login screen → כניסה → יציאה",
+    "controls": "מייל; סיסמה; כניסה; יציאה",
+    "permissions": "Dedicated QA account only",
+    "data": "QA email/password provisioned by the operator; no human password reset",
+    "steps": [
+      "Use the dedicated QA email and its existing password. Sign in, sign out, and repeat three times without changing the password.",
+      "Try an incorrect QA password once, then the original correct password.",
+      "Confirm the QA dashboard, organization and user name after each successful login."
+    ],
+    "expected": "Correct credentials continue to work; incorrect credentials show a credential error without modifying the password.",
+    "failure": "A reset is needed to regain access; wrong organization; a network failure is reported as a wrong password.",
+    "impact": "Creates/ends QA sessions only."
+  },
+  {
+    "id": "QA-AUTH-02",
+    "family": "QA-AUTH",
+    "name": "Reload, restart and multiple-tab session persistence",
+    "page": "Signed-in QA dashboard",
+    "controls": "Browser Reload; new tab; יציאה",
+    "permissions": "Dedicated QA account",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Open a second tab on the same environment and confirm the same QA session.",
+      "Reload both tabs, close and reopen the QA browser, then revisit the app.",
+      "Sign out in one tab and check that protected operations in the other tab require a valid session."
+    ],
+    "expected": "A valid saved QA session survives reload/restart; logout is respected without cross-account data.",
+    "failure": "Unexpected password rejection; stale authenticated access after logout; another user’s data.",
+    "impact": "QA session storage only; save any QA draft before closing."
+  },
+  {
+    "id": "QA-AUTH-03",
+    "family": "QA-AUTH",
+    "name": "Membership, developer-only settings and temporary failures",
+    "page": "Dashboard → הגדרות; developer test console",
+    "controls": "Google Workspace; retry controls",
+    "permissions": "Viewer/admin QA identities; developer for API checks",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Use a viewer QA account and confirm normal permitted views work.",
+      "Have the operator run protected-route and cross-organization checks in the release suite.",
+      "In a disposable test browser, go offline, attempt a protected read, restore connectivity and retry without changing credentials."
+    ],
+    "expected": "A forbidden administrator action does not invalidate CRM login; temporary network errors remain retryable.",
+    "failure": "403 causes logout; a network error sends credentials to another Supabase project; access crosses organizations.",
+    "impact": "No real account permission or password change."
+  },
+  {
+    "id": "QA-MAIL-FOLDERS-01",
+    "family": "QA-MAIL-FOLDERS",
+    "name": "Inbox, Sent, search and pagination",
+    "page": "תיבת דואר נכנס → דואר נכנס / דואר יוצא",
+    "controls": "דואר נכנס; דואר יוצא; חיפוש מיילים; הודעות נוספות; רענון",
+    "permissions": "Signed-in user with view permission",
+    "data": "Connected QA mailbox containing known incoming and sent QA messages",
+    "steps": [
+      "Open Inbox and confirm sender, subject, date, read/unread and attachment indicators.",
+      "Switch to Sent and confirm the recipient-oriented list and sent heading.",
+      "Search for a known QA subject, clear the search, and load הודעות נוספות when available."
+    ],
+    "expected": "Correct folder contents load; search and pages do not mix folders or duplicate rows; explicit refresh completes.",
+    "failure": "Inbox appears under Sent; stale search results replace the active folder; duplicate rows or a silent provider failure.",
+    "impact": "Read-only; navigation/search does not change shared client records."
+  },
+  {
+    "id": "QA-DRAFTS-01",
+    "family": "QA-DRAFTS",
+    "name": "Local/Gmail draft creation, list and resume",
+    "page": "תיבת דואר נכנס → מייל חדש → טיוטות",
+    "controls": "מייל חדש; נמען; נושא; תוכן ההודעה; טיוטות; רענון טיוטות",
+    "permissions": "QA mailbox owner with communication create/view",
+    "data": "Disposable QA mailbox and recipient; one small text attachment",
+    "steps": [
+      "Create an unsent QA message with subject QA-AUDIT-20261201 draft and two Hebrew paragraphs; wait for saved status.",
+      "Return to the list, open טיוטות, search for that subject and reopen the draft.",
+      "Reload the page and resume again; verify recipient, CC/BCC, body and attachments.",
+      "If Google is intentionally unavailable in the QA account, confirm the locally saved draft is still visible and the provider warning is explicit."
+    ],
+    "expected": "Unsent contents survive reopening/reload, and the draft is editable without sending.",
+    "failure": "Draft missing, wrong thread/recipient, lost attachments, false “saved” status, or an automatic send.",
+    "impact": "Creates/updates an unsent QA draft in CRM and, when connected, Gmail."
+  },
+  {
+    "id": "QA-DRAFTS-02",
+    "family": "QA-DRAFTS",
+    "name": "Discard from folder with confirmation",
+    "page": "תיבת דואר נכנס → טיוטות",
+    "controls": "מחיקת טיוטה <subject>; אישור מחיקה; ביטול",
+    "permissions": "Owner of disposable QA drafts",
+    "data": "Two disposable drafts; no real client draft",
+    "steps": [
+      "Create two clearly named QA drafts. Choose deletion for only the first draft.",
+      "Cancel once and verify both remain. Repeat and confirm deletion.",
+      "Refresh/reopen Drafts and check Gmail Drafts separately. Verify the second draft and its conversation remain."
+    ],
+    "expected": "Only the confirmed draft disappears in CRM/Gmail. A missing provider draft is treated as already deleted.",
+    "failure": "A thread or unrelated draft is removed; cancellation deletes; deleted draft reappears.",
+    "impact": "Permanently deletes the one selected QA draft after confirmation; Gmail does not put drafts in Trash."
+  },
+  {
+    "id": "QA-DRAFTS-03",
+    "family": "QA-DRAFTS",
+    "name": "Composer discard with autosave in progress",
+    "page": "טיוטות → open a disposable draft",
+    "controls": "תוכן ההודעה; מחיקת טיוטה; confirmation prompt",
+    "permissions": "QA draft owner",
+    "data": "Disposable drafts only",
+    "steps": [
+      "Edit the draft and immediately click מחיקת טיוטה while an autosave may be pending.",
+      "Confirm the prompt. Wait for completion, then reload/reopen the composer and Drafts.",
+      "Repeat with a local-only QA draft and with a provider draft removed independently in the QA mailbox."
+    ],
+    "expected": "Pending saves do not recreate the deleted draft; local-only and already-missing drafts discard safely.",
+    "failure": "Autosave recreates a provider draft; old body is silently restored; another conversation is deleted.",
+    "impact": "Permanently deletes the selected QA draft; sends nothing."
+  },
+  {
+    "id": "QA-DRAFTS-04",
+    "family": "QA-DRAFTS",
+    "name": "Competing tabs and provider deletion failure",
+    "page": "Two QA tabs → same draft",
+    "controls": "נושא; תוכן ההודעה; מחיקת טיוטה; טעינת הטיוטה המעודכנת",
+    "permissions": "Same QA owner in both tabs",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Open the same draft in two tabs. Delete it in tab A, then edit the stale copy in tab B.",
+      "Confirm tab B blocks saving/sending and retains a visible explanation and explicit reload action.",
+      "Using a controlled QA provider failure, attempt deletion; restore connectivity and reopen the draft before retrying."
+    ],
+    "expected": "A stale editor cannot recreate/send the deleted version. A failed deletion retains recoverable contents.",
+    "failure": "A second tab silently overwrites/recreates; contents vanish after provider rejection; retries loop forever.",
+    "impact": "Only disposable draft data; the failure case must not use real client mail."
+  },
+  {
+    "id": "QA-DRAFTS-05",
+    "family": "QA-DRAFTS",
+    "name": "Provider/local pages and legacy recovery",
+    "page": "תיבת דואר נכנס → טיוטות",
+    "controls": "טיוטות נוספות; טיוטות שמורות נוספות; טעינת טיוטות ישנות נוספות",
+    "permissions": "QA draft owner",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Use a QA mailbox with more than one page and legacy unsent CRM drafts if available.",
+      "Load each available next-page action; search by known subject/recipient and reopen an older draft.",
+      "Verify that a provider draft has one canonical CRM entry and its most recent provider edits are loaded before editing."
+    ],
+    "expected": "Pages append without duplicates; old/local drafts remain recoverable; provider identity cannot bypass revision protection.",
+    "failure": "A draft is silently lost at the page boundary; old Gmail text overwrites a newer provider edit.",
+    "impact": "Read/migration of owner-only saved drafts; opening may refresh CRM cache metadata without sending."
+  },
+  {
+    "id": "QA-MAIL-SYNC-01",
+    "family": "QA-MAIL-SYNC",
+    "name": "Manual and two-hour automatic refresh",
+    "page": "תיבת דואר נכנס; task → התכתבות במייל",
+    "controls": "רענון; רענון התכתבות; רענון טיוטות",
+    "permissions": "Signed-in user with view permission",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Confirm the two-hour timing label. Click Refresh and confirm immediate progress/result.",
+      "Focus another tab and return before two hours; it should not trigger an extra mailbox sync.",
+      "Use the developer’s accelerated-clock regression for the two-hour boundary, hidden/offline pause and retry/reconnect cases."
+    ],
+    "expected": "Manual refresh is immediate; automatic reads follow the two-hour cadence and do not run every minute.",
+    "failure": "Focus causes repeated Gmail calls; refresh button is inert; automatic refresh never resumes.",
+    "impact": "Provider reads only. The accelerated-clock check uses isolated fixtures."
+  },
+  {
+    "id": "QA-MAIL-SYNC-02",
+    "family": "QA-MAIL-SYNC",
+    "name": "Read/unread, history reset and Trash",
+    "page": "QA Inbox → open a disposable QA thread",
+    "controls": "סימון כלא נקרא; סימון כנקרא; העברה לאשפה ב-Gmail",
+    "permissions": "Connected QA owner with communication editing/deletion",
+    "data": "Disposable incoming QA thread",
+    "steps": [
+      "Open the QA thread, mark it unread, reload and verify its state in CRM and Gmail.",
+      "Mark it read again, then confirm Trash for that QA thread only and verify Gmail Trash.",
+      "Have the developer exercise an expired history cursor and reconnect/rate-limit/provider failure cases using the integration suite."
+    ],
+    "expected": "Both directions persist, unread badge changes consistently, expired cursors cause a bounded reload, and errors retain their category.",
+    "failure": "Wrong thread changes; 409 logs the user out of CRM; unread count is invented as zero; unbounded retry.",
+    "impact": "Changes read state and moves one QA thread to Gmail Trash; no real client conversation."
+  },
+  {
+    "id": "QA-QUOTA-01",
+    "family": "QA-QUOTA",
+    "name": "Request and retry efficiency",
+    "page": "QA browser plus developer test runner",
+    "controls": "Network panel; integration error/status banners",
+    "permissions": "Developer/operator with QA access",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Run the KV workload and request-deduplication suites.",
+      "In QA, induce a provider failure and verify bounded retries and a stable visible error rather than an error-report loop.",
+      "Check that task Calendar completion does not cause an immediate Gmail refresh. Record sanitized counts and environment/version."
+    ],
+    "expected": "Requests coalesce where supported, back off and stop appropriately; configuration/auth failures do not cause a storm.",
+    "failure": "Repeated writes of unchanged drafts, unlimited retries, duplicate sends or credentials/tokens in logs.",
+    "impact": "Synthetic load tests are offline; do not generate a quota load against production."
+  },
+  {
+    "id": "QA-COMPOSE-01",
+    "family": "QA-COMPOSE",
+    "name": "Recipients, autocomplete, CC/BCC, files and RTL",
+    "page": "תיבת דואר נכנס → מייל חדש",
+    "controls": "נמען; עותק / עותק מוסתר; עותק (CC); עותק מוסתר (BCC); צירוף קבצים למייל; קובץ מהמערכת",
+    "permissions": "Connected QA owner with communication create; file view",
+    "data": "Dedicated QA recipients and small harmless files",
+    "steps": [
+      "Use dedicated QA recipients. Add multiple addresses through contact autocomplete, then a duplicate and an invalid address.",
+      "Add CC/BCC, a local text file and an existing QA project file. Write Hebrew paragraphs with a number, punctuation and an English link.",
+      "Save/reopen before sending. Send only to QA recipients and inspect the received message, attachment names and RTL alignment."
+    ],
+    "expected": "Recipients are validated/deduplicated, copies/attachments persist, and received Hebrew alignment is usable.",
+    "failure": "Invalid/injected headers accepted; duplicate addresses; lost file; BCC exposed as a normal visible copy; broken received RTL.",
+    "impact": "Sends one QA email only after explicit send. Never use real client contacts."
+  },
+  {
+    "id": "QA-COMPOSE-02",
+    "family": "QA-COMPOSE",
+    "name": "Reply, reply all, forward and signature",
+    "page": "Open an existing QA conversation",
+    "controls": "תשובה להתכתבות; השב לכולם; העברה; שליחה באותה התכתבות",
+    "permissions": "QA mailbox owner with communication create",
+    "data": "Known QA thread and configured QA signature",
+    "steps": [
+      "Reply to a QA incoming message and verify Gmail keeps the conversation.",
+      "Use Reply all and verify own/duplicate addresses are excluded appropriately. Forward to a separate QA recipient and verify its destination.",
+      "Configure a QA signature through the existing settings workflow; reopen a new draft and verify it."
+    ],
+    "expected": "Replies preserve the correct thread/headers; forwarding does not accidentally reply to the original recipients; signature remains editable.",
+    "failure": "Wrong conversation or recipient; duplicate send; signature/body lost.",
+    "impact": "Sends QA messages only; signature changes only the QA account."
+  },
+  {
+    "id": "QA-COMPOSE-03",
+    "family": "QA-COMPOSE",
+    "name": "Ambiguous network response and duplicate send prevention",
+    "page": "Open a saved disposable QA draft",
+    "controls": "שליחת מייל; error banner; דואר יוצא",
+    "permissions": "Developer plus connected QA mailbox owner",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Have the developer interrupt the response to a QA send without assuming provider rejection.",
+      "Try the same operation again and inspect the ledger/result plus Sent.",
+      "Verify that a completed receipt is reused and an uncertain operation cannot silently send again."
+    ],
+    "expected": "Exactly one claimed send per request key; uncertain status instructs Sent reconciliation; no automatic resend.",
+    "failure": "Two delivered messages; an edited body reuses a receipt silently; a cleanup error is presented as safe to resend.",
+    "impact": "Can deliver one QA message; requires a disposable recipient and controlled failure setup."
+  },
+  {
+    "id": "QA-MAIL-UI-01",
+    "family": "QA-MAIL-UI",
+    "name": "Compact list, thread return and visible actions",
+    "page": "תיבת דואר נכנס → open a QA thread",
+    "controls": "חזרה לרשימת המיילים; reply actions; יצירת משימה מהמייל",
+    "permissions": "Signed-in user with view permission",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "At laptop and mobile widths, inspect read/unread, sender, subject, date, attachment indicator and selection.",
+      "Open a long QA conversation, return to the list, then open a reply and confirm Send and error feedback remain reachable.",
+      "Use keyboard Tab/Shift+Tab/Escape and return focus to the opener."
+    ],
+    "expected": "Clear list/thread state, comfortable scrolling, preserved RTL and reachable actions without document overflow.",
+    "failure": "Send trapped below the viewport, page scroll remains locked, inaccessible modal or unread selection confusion.",
+    "impact": "UI navigation only unless the tester explicitly sends or changes a QA message."
+  },
+  {
+    "id": "QA-EMAIL-TASK-01",
+    "family": "QA-EMAIL-TASK",
+    "name": "Reviewed email-to-task creation and duplicate prevention",
+    "page": "Open a QA email → יצירת משימה מהמייל",
+    "controls": "בדיקה ואישור משימה מהמייל; פרויקט למשימה; כותרת המשימה; תיאור המשימה; מקצוע; אחראי פנימי; איש קשר חיצוני; סטטוס; עדיפות למשימה; תאריך יעד; שעת יעד; אישור ויצירת משימה",
+    "permissions": "Communication view/edit, task create/edit, project view; extra create permissions for new records",
+    "data": "Disposable QA email/project/contact; review any text shared into the task",
+    "steps": [
+      "Select a QA project and review the email text before copying it into the shared task description.",
+      "Choose/create a profession, select a staff assignee and external contact, set status/priority/deadline and confirm.",
+      "Save the workspace, reload and retry task creation from the same email.",
+      "Open the created task, its correspondence tab, attachments and project link; verify authorized reply uses the original thread."
+    ],
+    "expected": "One persisted task with the original mailbox/message/thread identity; link is acknowledged after save; duplicate creation is prevented.",
+    "failure": "Only a source label with no correspondence access; duplicate tasks; another mailbox’s content visible; contact receives an automatic email.",
+    "impact": "Creates a shared QA task; does not notify the external contact or send a reply automatically."
+  },
+  {
+    "id": "QA-EXTERNAL-01",
+    "family": "QA-EXTERNAL",
+    "name": "Internal contact association without access or notice",
+    "page": "Task → הקצאה לאיש קשר / פרטי משימה ומייל",
+    "controls": "איש קשר להקצאת משימה; שמירה פנימית; איש קשר חיצוני",
+    "permissions": "Task edit; contact view/create as applicable",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Associate a QA contact and save. Reload and inspect the task and contact/project views.",
+      "Confirm that no membership, invitation, sent email or delivery item was created by association alone."
+    ],
+    "expected": "The internal contact link persists without granting login/project access or notifying the contact.",
+    "failure": "Contact is invited, granted access or emailed simply because it was selected.",
+    "impact": "Internal QA task association only."
+  },
+  {
+    "id": "QA-EXTERNAL-02",
+    "family": "QA-EXTERNAL",
+    "name": "Explicit delivery, schedule, cancellation and status",
+    "page": "Task → פרטי משימה ומייל → delivery controls",
+    "controls": "Notification review; אישור ושליחה עכשיו; אישור תזמון שליחה; ביטול שליחה מתוזמנת; עדכון מועד שליחה",
+    "permissions": "Task edit/create plus communication create; dedicated QA mailbox",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Review the exact QA recipient, subject and body. Ensure internal notes are excluded.",
+      "Schedule a QA notification, save, reload and verify its delivery state. Reschedule and cancel it.",
+      "For a separate dedicated QA notification, explicitly confirm immediate delivery and verify recipient receipt/status."
+    ],
+    "expected": "Assignment and delivery remain separate; schedule/revision/cancel persists; a claimed or uncertain send is not duplicated.",
+    "failure": "Cancelled item sends; wrong recipient; internal notes leaked; repeated provider retry duplicates mail.",
+    "impact": "Scheduling or explicit send may notify the dedicated QA recipient. Never point this test at a client contact."
+  },
+  {
+    "id": "QA-EXTERNAL-03",
+    "family": "QA-EXTERNAL",
+    "name": "Authorized external response and admin visibility",
+    "page": "External QA account → המשימות שהוקצו לי",
+    "controls": "Assigned task; status; comments; completion",
+    "permissions": "Preauthorized external QA membership and assignment; QA admin",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Provision an authorized external QA membership/project grant through the existing management workflow.",
+      "Sign in as that QA user and open only its assigned task. Add a QA response, change an allowed status and complete it.",
+      "Return as the QA admin, refresh and verify the response/completion. Attempt another project/task through the permission suite."
+    ],
+    "expected": "External user sees permitted fields/attachments only; admin sees the update; unrelated/private information stays inaccessible.",
+    "failure": "Cross-project data, private email/internal notes, forged assignment or silent failure to persist.",
+    "impact": "Changes only assigned QA task/comments. Creating real access grants is an explicit administrator operation, not contact creation."
+  },
+  {
+    "id": "QA-CHOICES-01",
+    "family": "QA-CHOICES",
+    "name": "Reusable business options and custom fields",
+    "page": "Task/project/contact/report creation and editing; relevant filters",
+    "controls": "+ הוספת פריט חדש; הוספה ובחירה; ביטול",
+    "permissions": "Relevant area view/create/edit; restricted user for denial checks",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "For each business family in the matrix, create a uniquely named QA option inline and select it.",
+      "Cancel the parent form, reload, reopen another relevant form and confirm the option remains selectable.",
+      "Create/save a QA record using it; sign out/in and verify reuse, canonical duplicates and permission denial for a viewer.",
+      "Include task/project/contact/report statuses, priorities, contact roles/company types/tags, professions, custom dropdown columns, report/checklist templates."
+    ],
+    "expected": "Validated organization options persist independently of the parent record and remain available across forms/session changes.",
+    "failure": "Choice disappears after last record/cancel/reload; duplicates proliferate; another organization sees it; forbidden creation available.",
+    "impact": "Adds persistent QA business vocabularies and QA records; use the isolated QA organization."
+  },
+  {
+    "id": "QA-STAFF-01",
+    "family": "QA-STAFF",
+    "name": "Inline staff record, reuse and separate user invitation",
+    "page": "Task creation/details/table; email-to-task; project manager; client task forms → משתמשים",
+    "controls": "אחראי פנימי; + הוספת פריט חדש; שם אחראי פנימי; הוספה ובחירה; אחראים פנימיים ללא חשבון משתמש",
+    "permissions": "QA administrator/manager for staff management; task/project edit as relevant",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Add a QA staff name and optional QA email inline, then cancel the parent task.",
+      "Reload, reopen task/project/email-to-task forms and select the same staff record.",
+      "Open Users and refresh. Verify the record remains in the staff-only section; edit its name/active flag, save and reload.",
+      "Verify no Auth account, membership or invitation was created. If login access is needed, test the separate הוספת משתמש workflow with an explicitly authorized QA identity."
+    ],
+    "expected": "Staff-only persistence and assignment work across surfaces without granting access; real membership management remains distinct.",
+    "failure": "Staff disappears on user-list refresh; duplicate identity; automatic invitation/password/admin rights; ordinary users can manage team records.",
+    "impact": "Creates/edits a QA staff record only. An explicit invitation is a separate optional operation."
+  },
+  {
+    "id": "QA-COLORS-01",
+    "family": "QA-COLORS",
+    "name": "Named custom color picker, persistence and filters",
+    "page": "Task create/table/details; client task forms",
+    "controls": "צבע; + הוספת פריט חדש; שם צבע; בחירת צבע ותצוגה מקדימה; סינון לפי צבע",
+    "permissions": "Task view/create/edit",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Create QA midnight with hex #123abc using the native picker/preview.",
+      "Cancel the parent task, reload and confirm the named color exists before any task uses it.",
+      "Create a QA task with the color, save/reopen from task and client/detail views, then filter by that color.",
+      "Check existing built-in task colors. Remove only the disposable test task and confirm the custom option still exists."
+    ],
+    "expected": "Name/hex and organization registry persist; color is reusable/filterable and legacy assigned IDs stay intact.",
+    "failure": "Color exists only while referenced; wrong hex/label after reload; client/global selectors diverge; existing task color changes.",
+    "impact": "Adds one persistent QA color and affects only the disposable QA task."
+  },
+  {
+    "id": "QA-TASKS-01",
+    "family": "QA-TASKS",
+    "name": "Create, edit, comments, files and project association",
+    "page": "משימות → משימה חדשה → פרטי משימה ומייל",
+    "controls": "שם המשימה; פרויקט; staff/status/priority/profession/color/deadline fields; שמירה; תגובות",
+    "permissions": "Task create/edit, relevant project/contact/file permissions",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Create a fully populated QA task, save, reload and verify every edited field.",
+      "Edit its title/description/assignee/project, add a QA internal comment and a harmless attachment through the supported file workflow.",
+      "Reopen from the project and client workspace and verify the same task/association."
+    ],
+    "expected": "One shared task round-trips through backend persistence and relevant views; comments/files remain associated.",
+    "failure": "Changes vanish, duplicate task, wrong project/client, private comment appears in outgoing mail.",
+    "impact": "QA task/comment/file records only."
+  },
+  {
+    "id": "QA-TASKS-02",
+    "family": "QA-TASKS",
+    "name": "Subtasks, completion, reopen, archive and deletion",
+    "page": "QA task row → תת-משימה / בוצע / משימות שהושלמו",
+    "controls": "תת-משימה; בוצע; משימות פעילות; משימות שהושלמו; מחיקה; אישור מחיקה",
+    "permissions": "Task create/edit/status/delete as relevant",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Add a QA subtask and verify its parent/project and tree ordering after save/reload.",
+      "Complete the QA task, find it in completed/archive, reopen it and verify the active view.",
+      "Cancel deletion once, then confirm deletion of a disposable task/subtree and verify unrelated tasks/files remain."
+    ],
+    "expected": "Hierarchy/completion/reopening/archive and confirmation behave consistently with persisted state.",
+    "failure": "Wrong subtree deleted; reopened task remains hidden; attachment/source records unexpectedly deleted.",
+    "impact": "Updates/deletes disposable QA tasks only; confirmation is required for deletion."
+  },
+  {
+    "id": "QA-TASKS-03",
+    "family": "QA-TASKS",
+    "name": "Hebrew CSV import and supported bulk/report selection",
+    "page": "ייבוא / authorized import workflow; project task selection",
+    "controls": "CSV upload; preview; import confirmation; selected-task report action",
+    "permissions": "Authorized import operator and task/report create/edit",
+    "data": "Small disposable Hebrew CSV; QA project and assignee IDs",
+    "steps": [
+      "Use the provided sample format with Hebrew task headers and unique QA titles; include one invalid/missing required value.",
+      "Review the import preview and confirm only valid intended QA rows. Reload and inspect associations/fields.",
+      "Exercise supported checklist, selection and selected-task report actions without invoking an undefined bulk send."
+    ],
+    "expected": "Hebrew mapping and validation are explicit; duplicate/import issues are visible; supported bulk/report behavior persists.",
+    "failure": "Corrupted Hebrew, invented project link, invalid row imported silently, unintended notifications.",
+    "impact": "Adds only reviewed QA task rows; do not import the original client sheet again."
+  },
+  {
+    "id": "QA-DEADLINES-01",
+    "family": "QA-DEADLINES",
+    "name": "Date-only, timed and inline updates",
+    "page": "Task create/edit; project task; client task; email-to-task; table date cell",
+    "controls": "תאריך יעד / תאריך סיום; שעת יעד; שמירה",
+    "permissions": "Task create/edit and Calendar permissions for sync",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Create one date-only QA task and one with date 2026-12-10 and time 15:30 in Asia/Jerusalem.",
+      "Save/reload each creation/edit surface and verify date/time are preserved.",
+      "Change only the inline deadline time to 16:45, save and verify its canonical deadline and Calendar sync.",
+      "Clear the date and verify a time-only invalid deadline is not retained silently."
+    ],
+    "expected": "Consistent configured-zone deadlines; date-only tasks stay date-only; time-only edits trigger synchronization.",
+    "failure": "Time converted as UTC incorrectly; one form omits the field; orphan time; Calendar keeps the old time.",
+    "impact": "QA task deadline/event only."
+  },
+  {
+    "id": "QA-DEADLINES-02",
+    "family": "QA-DEADLINES",
+    "name": "Daylight-saving validation",
+    "page": "QA task deadline editor",
+    "controls": "תאריך יעד; שעת יעד; error message",
+    "permissions": "Task edit; QA organization timezone known",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "With the QA organization set to Asia/Jerusalem, try 2026-03-27 at 02:30 (nonexistent wall time).",
+      "Try 2026-10-25 at 01:30 (ambiguous wall time), then choose an unambiguous time.",
+      "Use the developer suite for the additional configured-zone comparisons."
+    ],
+    "expected": "Invalid/ambiguous wall times are rejected visibly; a valid time saves without changing other task fields.",
+    "failure": "Silent one-hour shift, invalid date accepted, or unrelated task data overwritten.",
+    "impact": "QA task data only; do not change the real organization timezone for this test."
+  },
+  {
+    "id": "QA-PROFESSIONS-01",
+    "family": "QA-PROFESSIONS",
+    "name": "Reusable professions across projects, tasks, filters and reports",
+    "page": "Project → ניהול תחומי עבודה (מקצועות); task/email/report profession selectors",
+    "controls": "מקצוע; + הוספת פריט חדש; profession filters",
+    "permissions": "Relevant project/task/report create/edit",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Confirm the preserved existing disciplines. Add one unique QA profession inline.",
+      "Associate it with a QA project and task, save/reload, and reuse it in email-to-task/report workflows where applicable.",
+      "Filter projects/tasks by the saved category ID and test rename/reuse through the supported manager."
+    ],
+    "expected": "A profession is a reusable category distinct from a task; project/task/filter/report references remain consistent.",
+    "failure": "Duplicate task created instead of profession; names/IDs drift; filters use unrelated categories.",
+    "impact": "QA profession/project/task/report links only; do not replace the client’s existing discipline list."
+  },
+  {
+    "id": "QA-PROJECT-FILTERS-01",
+    "family": "QA-PROJECT-FILTERS",
+    "name": "Combined search/client/profession/status/manager/date filters",
+    "page": "פרויקטים → all projects",
+    "controls": "חיפוש; כתובת; לקוח; מקצוע; סטטוס; מנהל פרויקט; תאריך לפי; מתאריך; עד תאריך; ניקוי סינון",
+    "permissions": "Signed-in user with view permission",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Prepare QA projects differing in client, profession, status, manager, address and start/target dates.",
+      "Search by project and client name/address; combine at least three filters and choose each date basis.",
+      "Verify result counts and projects with no manager/client; clear all filters."
+    ],
+    "expected": "Results follow consistent saved project/category relationships and clear returns the full permitted set.",
+    "failure": "Incorrect AND/OR behavior; client text ignored; date boundary wrong; hidden organization records exposed.",
+    "impact": "Read-only; navigation/search does not change shared client records."
+  },
+  {
+    "id": "QA-CONTACTS-01",
+    "family": "QA-CONTACTS",
+    "name": "Project-specific contacts, assignment relevance and original import",
+    "page": "Project → אנשי קשר; task external-contact selector; contact card",
+    "controls": "Project contact list; איש קשר חיצוני; inline contact creation",
+    "permissions": "Contact/project/task view; create/edit for the QA addition",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Verify QA client and consultant contacts appear on each intended project and in relevant task assignment.",
+      "Add a QA contact from a project workflow, save/reload and verify its project relationship and deduplication by email where supported.",
+      "For original data, use the read-only reconciliation report; investigate source rows with no project reference rather than inventing links."
+    ],
+    "expected": "Contacts can belong to multiple projects; existing mappings persist and original source matches without duplicate import.",
+    "failure": "All contacts treated as exclusively global; accidental email-based merge across different intended identities; invented association.",
+    "impact": "QA additions only; original spreadsheet audit is read-only and currently requires zero changes."
+  },
+  {
+    "id": "QA-TABLES-01",
+    "family": "QA-TABLES",
+    "name": "Direct width, visibility, custom columns and density",
+    "page": "משימות → התאמת טבלת משימות",
+    "controls": "התאמת טבלת משימות; צפיפות טבלת משימות; רוחב עמודה; הצגת עמודה; custom-column controls; שמירה",
+    "permissions": "Task view for personal display; task edit/create/delete for shared column changes",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Open the dialog directly from Tasks. Change density, a QA column width and visibility; save and reload.",
+      "Add a disposable custom text/dropdown column and option using the existing controls; reuse it in a task.",
+      "Verify horizontal scrolling and title/assignee/deadline accessibility at laptop width."
+    ],
+    "expected": "Controls are reachable without navigating Settings; preferences/columns persist at their documented personal/shared scope.",
+    "failure": "Width totals break; wrong RTL order; saved preference lost; basic adjustment requires multiple screens.",
+    "impact": "Shared column changes affect only the isolated QA organization; personal preferences affect the QA account/browser."
+  },
+  {
+    "id": "QA-TABLES-02",
+    "family": "QA-TABLES",
+    "name": "Drag/keyboard order and personal column preferences",
+    "page": "Task table headers → העמודות שלי",
+    "controls": "Header drag handle; arrow keys; הצגת עמודה אישית; שחזור תצוגת הארגון",
+    "permissions": "Signed-in QA task viewer; shared edits require task edit",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Move a visible column by drag, then by keyboard controls; verify right-to-left order.",
+      "Hide/re-show a personal column, reload, sign out/in and reopen the same QA browser.",
+      "Reset to the organization view and confirm shared column definitions were not deleted."
+    ],
+    "expected": "Saved order/visibility and usable horizontal scroll; personal changes remain separate from shared widths.",
+    "failure": "Order reverses unexpectedly, keyboard cannot move, all columns become irrecoverably hidden.",
+    "impact": "Personal display preferences, plus explicit QA shared edits only."
+  },
+  {
+    "id": "QA-RESPONSIVE-01",
+    "family": "QA-RESPONSIVE",
+    "name": "Desktop/laptop/tablet/mobile and browser matrix",
+    "page": "Tasks, project, mailbox/composer, permissions and reports",
+    "controls": "Navigation, modal close, table scroll and primary actions",
+    "permissions": "QA roles appropriate to each view",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Use desktop/laptop widths and 320/360/390/768 px layouts; include a long Hebrew/English title and a long conversation.",
+      "Repeat core new workflows in Chrome, installed Edge and mobile WebKit emulation.",
+      "On a physical iPhone Safari and tablet when available, verify touch scrolling, modal close and keyboard actions. Record physical tests separately."
+    ],
+    "expected": "No unintended page overflow; important actions and feedback remain reachable; data density is usable and RTL is consistent.",
+    "failure": "Clipped Send/Save, trapped scrolling/focus, tiny unreachable controls, unexpected browser-specific behavior.",
+    "impact": "Use QA data only. Emulation is not recorded as a physical device pass."
+  },
+  {
+    "id": "QA-RESPONSIVE-02",
+    "family": "QA-RESPONSIVE",
+    "name": "Keyboard, focus, labels and visual acceptance",
+    "page": "Task/email/create/settings dialogs and lists",
+    "controls": "Tab; Shift+Tab; Escape; focused buttons/fields",
+    "permissions": "Signed-in user with view permission",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Open each dialog from a known opener and navigate using the keyboard.",
+      "Confirm focus stays inside the active modal and returns to the opener on close.",
+      "Review labels, selected state, contrast, Hebrew alignment and touch target size with a client representative."
+    ],
+    "expected": "Predictable focus/labels and readable selected/error states; client signs off on the resulting density.",
+    "failure": "Focus behind modal, unlabeled control, inaccessible error or unusable contrast.",
+    "impact": "UI navigation only; do not activate a real destructive/send action."
+  },
+  {
+    "id": "QA-CALENDAR-01",
+    "family": "QA-CALENDAR",
+    "name": "Date/time/create/update/delete/completion and project links",
+    "page": "QA project/task → Calendar and Google Calendar",
+    "controls": "תאריך יעד; שעת יעד; שמירה; Calendar refresh/retry",
+    "permissions": "Task editing and required Calendar create/edit/delete; connected QA Google account",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Use dedicated QA Google access. Create date-only and timed QA tasks, save, and verify one appropriate event per supported deadline.",
+      "Change only the time, then the date and project/title; verify the intended event updates without duplicates.",
+      "Clear/delete/complete and reopen according to existing behavior; refresh after reconnect.",
+      "Verify no unrelated Gmail refresh is triggered by Calendar completion."
+    ],
+    "expected": "Correct owner/project/timezone and stable event identity; deletion/clear/completion semantics match the implementation and visible feedback.",
+    "failure": "Duplicate events, stale time, wrong day/zone, unauthorized calendar write or silent provider failure.",
+    "impact": "Creates/updates/deletes QA calendar events only."
+  },
+  {
+    "id": "QA-DRIVE-01",
+    "family": "QA-DRIVE",
+    "name": "One-time existing folder association, navigation and access errors",
+    "page": "QA project → Drive/files",
+    "controls": "Folder selection; connection/save; folder breadcrumbs; refresh",
+    "permissions": "Project/files view and explicit integration permissions; connected QA Google account",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Select an existing disposable QA Drive folder and save the project association.",
+      "Reload/reopen the project, navigate into subfolders and refresh without selecting the root again.",
+      "Using a separate QA mapping, test a missing/unshared folder and read-only/protected settings."
+    ],
+    "expected": "Association persists; owned files/subfolders load; unavailable/read-only states explain why actions are limited.",
+    "failure": "Repeated root selection, wrong folder, disabled control without explanation, or permission bypass.",
+    "impact": "Saves a QA folder association. Never replace an existing client folder merely to make a test pass."
+  },
+  {
+    "id": "QA-DRIVE-02",
+    "family": "QA-DRIVE",
+    "name": "Upload, externally added file, rename, move and sharing lifecycle",
+    "page": "QA project → linked writable QA Drive folder",
+    "controls": "Upload; folder creation; rename; move; sharing and revoke controls",
+    "permissions": "Explicit file create/edit/share authorization and connected QA account",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Upload a harmless QA file from CRM; add another directly in the QA Drive folder and refresh CRM.",
+      "Create a QA subfolder, rename and move the QA file; verify both CRM and Drive.",
+      "Explicitly share only with a dedicated QA recipient, verify permitted access, then revoke it.",
+      "Exercise a denied/read-only destination and a temporary provider failure."
+    ],
+    "expected": "Changes persist in the intended owner/project folder; sharing/revocation and failures respect provider/application permissions.",
+    "failure": "Wrong destination, silent failed upload, accidental broad sharing, revoked access still works or retry duplicates files.",
+    "impact": "Writes/moves QA provider files. Sharing changes access and must be explicitly approved for the named QA recipient."
+  },
+  {
+    "id": "QA-DOCUMENTS-01",
+    "family": "QA-DOCUMENTS",
+    "name": "PDF/ZIP/image/Office/large/missing file behavior and Foxit workflow",
+    "page": "QA project → קבצים",
+    "controls": "פתיחת הקובץ; הורדת PDF ל-Foxit Reader; העלאת גרסה חדשה; גרסאות קודמות",
+    "permissions": "File view; create/edit for QA uploads",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Open/download representative harmless PDF, ZIP, image and Office files; verify exact filenames and usable contents.",
+      "Download a PDF using the Foxit-labeled browser action, then open it manually in Foxit. Exercise the desktop bridge only if using the actual desktop app.",
+      "Upload a QA replacement version with revision notes and verify old version/history remain accessible.",
+      "Try empty, missing, denied and over-50-MB test files; check clear feedback and preserved references."
+    ],
+    "expected": "Supported viewers/downloads and revisions work; browser download is not falsely presented as launching Foxit; failures preserve data.",
+    "failure": "HTML saved as a PDF, lost previous version, broken Hebrew name, missing-source crash or unsupported archive preview claimed.",
+    "impact": "Downloads are read-only; replacement uploads affect only QA files."
+  },
+  {
+    "id": "QA-EXECUTION-01",
+    "family": "QA-EXECUTION",
+    "name": "Execution tracking and recording/transcription specification gate",
+    "page": "No separate implemented execution-record/transcription workflow is currently available",
+    "controls": "Existing plan/version/report controls only; no invented new button",
+    "permissions": "Client/product owner and developer; view permission for existing plans",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Record the intended tracking fields, statuses, plan revision relationship and permissions with the client.",
+      "Record the agreed meeting recording source, transcription provider/approval, language and task-extraction review process.",
+      "Until those specifications are approved, test existing plan opening/version/report and meeting notes/photo/task selection separately."
+    ],
+    "expected": "The exact missing contract is documented and the unsupported capability is not marked complete.",
+    "failure": "A notes editor is claimed as transcription; undefined templates/AI/provider introduced; placeholders pretend to save execution records.",
+    "impact": "Specification/review only. No live data or provider transmission."
+  },
+  {
+    "id": "QA-REWRITE-01",
+    "family": "QA-REWRITE",
+    "name": "Hebrew suggestion review/apply/reject and provider failures",
+    "page": "QA email composer → סיוע בניסוח (אופציונלי)",
+    "controls": "שיפור ניסוח; תיקון שגיאות; ניסוח מקצועי; אישור והחלפת הטקסט; דחיית ההצעה",
+    "permissions": "Communication create/edit and existing approved rewrite configuration",
+    "data": "Synthetic Hebrew text, not client correspondence",
+    "steps": [
+      "Use harmless synthetic Hebrew text and the existing approved configured provider only. Request a suggestion.",
+      "Compare original/proposed meaning; reject once and confirm the draft is unchanged. Request again and explicitly apply.",
+      "Change the original while a proposal is visible and verify stale application is blocked. Test disabled/missing-key and controlled provider failure."
+    ],
+    "expected": "Original is preserved until apply; meaning/RTL are usable; nothing sends automatically; usage/errors are bounded and explicit.",
+    "failure": "Draft overwritten before approval, invented facts, unapproved provider, automatic send or unlimited calls.",
+    "impact": "Transmits only the synthetic QA text to the already configured provider; can use its normal small API allowance."
+  },
+  {
+    "id": "QA-MEETINGS-01",
+    "family": "QA-MEETINGS",
+    "name": "Meeting notes, selected tasks, project history and photos",
+    "page": "QA project → סיכומי פגישה / project task selection",
+    "controls": "סיכום פגישה; כותרת; תאריך; filters; בחירת כל המשימות המסוננות; הוספת תמונה; רענון פרטי משימות",
+    "permissions": "Report/meeting edit and file create for photo upload",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Create a QA summary with selected tasks, notes, task-specific notes and a photo/caption.",
+      "Filter by staff/profession without dropping already selected tasks; save/reload and reopen history.",
+      "Edit a linked task, refresh summary details, and verify original manual notes remain separate.",
+      "Test a failed/missing photo source without deleting its reference."
+    ],
+    "expected": "Summary/project/task/photo relationships and Hebrew notes persist; refreshed task fields do not overwrite manual notes.",
+    "failure": "Lost selected tasks or notes, duplicated upload, missing photo crashes the whole summary, unsupported transcription claim.",
+    "impact": "QA summary/photo only; no recording or transcription provider is introduced."
+  },
+  {
+    "id": "QA-REPORTS-01",
+    "family": "QA-REPORTS",
+    "name": "Templates, weekly periods, sections/items/status/photos and persistence",
+    "page": "דוחות → דוח חדש; QA project → דוחות",
+    "controls": "פרויקט; כותרת; תאריך; template; report section/item/status/photo controls; שמירה",
+    "permissions": "Report create/edit and relevant file permissions",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Create a QA report from an existing approved template and a second from selected QA project tasks.",
+      "Edit sections/items, statuses, notes and photos/attachments; set a weekly period using the supported action.",
+      "Save/reload and verify the project association, selected task identities and all entered values."
+    ],
+    "expected": "Reports use the intended template/project, preserve task traceability and persist each supported field.",
+    "failure": "Undefined template silently invented, wrong week/project, missing photos/items/status or overwritten task data.",
+    "impact": "QA report/file records only."
+  },
+  {
+    "id": "QA-REPORTS-02",
+    "family": "QA-REPORTS",
+    "name": "Immutable history, export, print/PDF and RTL layout",
+    "page": "QA report / meeting summary → history or export",
+    "controls": "היסטוריית גרסאות הדוח; רענון ההיסטוריה; template/column controls; תצוגה מקדימה / ייצוא PDF",
+    "permissions": "Report view; edit/capture where authorized",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Capture/open a QA report snapshot, edit the current report and verify the prior snapshot remains unchanged.",
+      "Adjust supported document columns/order/layout and reopen after save.",
+      "Export/print to PDF and inspect Hebrew text, long cells, photos, pagination and source identity."
+    ],
+    "expected": "History is immutable; current layout preferences persist; output is readable and only contains permitted QA data.",
+    "failure": "Historical report changes with current edits, broken RTL, blank/photo-truncated PDF, unsafe CSV formula or forbidden fields.",
+    "impact": "Reads snapshots/downloads; captures/edits only QA reports."
+  },
+  {
+    "id": "QA-PERMISSIONS-01",
+    "family": "QA-PERMISSIONS",
+    "name": "Role matrix, custom permissions and organization isolation",
+    "page": "משתמשים → QA user → התאמה",
+    "controls": "התאמה; permission checkboxes; שמירת הרשאות; role/project assignment controls",
+    "permissions": "Authorized QA user manager; separate restricted QA identities",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Use dedicated developer/admin/manager/regular/viewer/external QA identities with the existing authorized presets.",
+      "As the QA admin, change one QA user’s allowed task status/edit permission through התאמה, save, reload and sign in as that user.",
+      "Exercise both the visible UI and protected API denial checks, including another organization/project/task and the private mail tables/functions.",
+      "Restore the QA user’s intended preset and confirm passwords/memberships are not recreated."
+    ],
+    "expected": "Permission changes persist and the backend enforces them; external views exclude private email/internal fields; private tables remain inaccessible to client keys.",
+    "failure": "Only UI hiding enforces access, stale custom permissions, cross-organization result, arbitrary security role creation or raw service secret exposure.",
+    "impact": "Changes only dedicated QA permissions/memberships. Do not grant new real-user access as part of this checklist."
+  },
+  {
+    "id": "QA-INTEGRITY-01",
+    "family": "QA-INTEGRITY",
+    "name": "Before/after data and backward compatibility",
+    "page": "Operator release evidence; read-only client/project/task/report views",
+    "controls": "Record counts/IDs; saved preferences; original import report",
+    "permissions": "Authorized operator for private evidence; client view for visual spot checks",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Record protected pre-release snapshots/hashes and counts without exporting secrets to Git.",
+      "After release, compare existing identity/profile and workspace fingerprints; inspect representative older tasks, files, reports and email/folder links.",
+      "Verify custom statuses/professions/colors/templates/preferences remain available and the original contact reconciliation still requires no changes."
+    ],
+    "expected": "All existing records/credentials remain; migration is additive; only clearly identified QA records are cleaned up.",
+    "failure": "Destructive reset, recreated human user, changed password, missing association, overwritten snapshot or deleted client data.",
+    "impact": "Read-only checks and encrypted backups; cleanup is limited to the newly created isolated QA dataset."
+  },
+  {
+    "id": "QA-TESTS-01",
+    "family": "QA-TESTS",
+    "name": "Developer automated verification ledger",
+    "page": "Developer terminal / CI run",
+    "controls": "npm run lint; npm test; database/auth/browser/KV suites; build; Worker validation",
+    "permissions": "Developer/operator",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Run the required suites recorded in the release report, including the new mail/Calendar tests and original regressions.",
+      "Record actual pass/fail counts and artifacts; rerun affected checks after a fix. Separate cold navigation preparation from normal interaction deadlines.",
+      "Review unauthorized/cross-org, concurrency, network/provider failures, RTL/mobile/large-data cases and migration readback."
+    ],
+    "expected": "Every claimed check has actual evidence for the tested version; failing or skipped cases are explicit.",
+    "failure": "Static source assertions used as workflow proof, ignored failures, mock coverage described as live provider acceptance.",
+    "impact": "Automated mutation suites use isolated fixtures/disposable PostgreSQL or named QA organizations."
+  },
+  {
+    "id": "QA-RELEASE-01",
+    "family": "QA-RELEASE",
+    "name": "Staging, production, logs and rollback identity",
+    "page": "Staging/production app and release report",
+    "controls": "app-version.json; established deployment scripts; public/security smoke; sanitized logs",
+    "permissions": "Authorized release operator; Udi Chrome for live visual reads",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Verify the applied migration and private grants after the encrypted backup. Deploy the candidate through the established staging workflow.",
+      "Run dedicated QA persistence and public/deployed-byte/auth/security checks on staging. Inspect the concrete diff and confirm no secrets/unrelated edits.",
+      "Commit/push the tested source, deploy production with the established profile and retained assets, and match frontend/Worker identities.",
+      "Check production UI/read-only smoke and sanitized logs; record QA cleanup and client acceptance limits. Review the documented code-only rollback without dropping new data tables."
+    ],
+    "expected": "Both environments run the intended tested build/config; no critical regression; exact versions/tests/limitations/rollback are recorded.",
+    "failure": "Version mismatch, fixtures in production, failed build deployed, wrong backend, raw logs/credentials published, or rollback resets client data.",
+    "impact": "Deploys application code and additive schema. Shared-backend mutations are confined to isolated QA data."
+  }
+]

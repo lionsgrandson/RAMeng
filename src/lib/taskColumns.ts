@@ -28,7 +28,7 @@ export function normalizeTaskColumns(columns: TaskColumn[]) {
   }
   const missing = taskSystemColumns.filter(column => !normalized.some(item => item.key === column.key))
   if (!normalized.some(column => taskSystemColumns.some(system => system.key === column.key))) {
-    return [...missing.filter(column => column.key !== '__actions').map(column => ({ ...column })), ...normalized, ...missing.filter(column => column.key === '__actions').map(column => ({ ...column }))]
+    return [...normalized, ...missing.map(column => ({ ...column }))]
   }
   return [...normalized, ...missing.map(column => ({ ...column }))]
 }

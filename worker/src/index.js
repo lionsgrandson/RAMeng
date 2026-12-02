@@ -1,4 +1,6 @@
 import { upstreamFetch, upstreamJson, gmailUnreadResponse } from './upstream.js'
+import {handleDraftV2,handleDraftList} from './mailDrafts.js'
+import {readDraftRecord,claimDraft,finishDraft,beginSend,finishSend,staleDraft} from './mailStore.js'
 import { mailRecipients } from '../../shared/mailRecipients.js'
 import { runTaskDeliveries } from './taskDelivery.js'
 import { mailRewriteConfig, rewriteMail } from './mailRewrite.js'
@@ -279,14 +281,40 @@ async function putGoogleTokens(env, userId, tokens) {
 }
 
 const googleRefreshFailures = new WeakMap()
+const googleRefreshCoordination = new WeakMap()
+async function coordinatedGoogleRefresh(env,config,userId,force,stored) {
+  const identity=environmentIdentity(env)
+  if(!googleRefreshCoordination.has(identity))googleRefreshCoordination.set(identity,new Map())
+  const states=googleRefreshCoordination.get(identity)
+  let earlier=states.get(userId)
+  const waitDeadline=Date.now()+5000
+  while(earlier){
+    // Each waiter creates its own timers. Never await another invocation's I/O.
+    // A short lease lets a new request recover if the first owner is abandoned.
+    while(!earlier.done && Date.now()<earlier.until)await new Promise(resolve=>setTimeout(resolve,10))
+    if(earlier.done){if(earlier.error)throw earlier.error;return earlier.token}
+    const current=states.get(userId)
+    if(current===earlier)break
+    if(Date.now()>=waitDeadline)throw Object.assign(new Error('חיבור Google מתעדכן. נסו שוב בעוד מספר שניות.'),{status:503,category:'temporarily_unavailable',dependency:'google_oauth'})
+    earlier=current
+  }
+  const state={until:Date.now()+500,done:false}
+  if(states.size>=1000)states.delete(states.keys().next().value)
+  states.set(userId,state)
+  try{const token=await refreshGoogleAccessToken(env,config,userId,force,stored);state.token=token;state.done=true;return token}
+  catch(error){state.error=error;state.done=true;throw error}
+  finally{if(states.get(userId)===state)states.delete(userId)}
+}
 async function validGoogleAccessToken(env, config, userId, force = false, stored) {
   const identity = environmentIdentity(env)
   const failure = googleRefreshFailures.get(identity)?.get(userId)
   if (failure?.until > Date.now()) throw failure.error
-  if (!googleRefreshes.has(identity)) googleRefreshes.set(identity, new Map())
-  const pending = googleRefreshes.get(identity)
+  // Pending provider I/O belongs to this invocation, like configuration reads.
+  // Completed token/error values may be cached across invocations; promises may not.
+  if (!googleRefreshes.has(env)) googleRefreshes.set(env, new Map())
+  const pending = googleRefreshes.get(env)
   if (pending.has(userId)) return pending.get(userId)
-  const operation = refreshGoogleAccessToken(env, config, userId, force, stored)
+  const operation = coordinatedGoogleRefresh(env, config, userId, force, stored)
   pending.set(userId, operation)
   try { return await operation }
   catch (error) {
@@ -937,6 +965,7 @@ async function handleGmailDraft(request, env, config) {
   const body = await parseBody(request)
   if (body.ownerId && body.ownerId !== user.id) throw Object.assign(new Error('Draft owner changed; reopen the composer'), { status: 409 })
   const key = await draftKey(user.id, body.key)
+  if(await env.CONFIG.get(`${key}:retired`))throw staleDraft()
   if (request.method === 'DELETE') {
     const previous = await readMailDraft(env, key)
     if (previous?.draftId) {
@@ -974,6 +1003,35 @@ async function handleGmailSend(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'communication', 'create')
   const body = await parseBody(request)
   if (body.ownerId && body.ownerId !== user.id) throw Object.assign(new Error('Mail owner changed; reopen the composer'), { status: 409 })
+  if(!body.requestKey){
+    if(body.draftKey && await env.CONFIG.get(`${await draftKey(user.id,body.draftKey)}:retired`))throw Object.assign(new Error('הטיוטה מנוהלת בגרסה חדשה. רעננו את האפליקציה ופתחו אותה מחדש לפני שליחה.'),{status:409,category:'stale_draft'})
+    return executeGmailSend(request,env,config,body,user)
+  }
+  const admin=supabaseAdmin(env,config)
+  const hash=await googleReadHash(JSON.stringify([body.to,body.cc,body.bcc,body.subject,body.body,body.html,body.threadId,body.attachments]))
+  const operation=await beginSend(admin,user.id,body.requestKey,hash)
+  if(operation.result)return apiJson(request,operation.result)
+  let draft
+  let providerStarted=false
+  try {
+    if(!body.draftKey || !Number.isSafeInteger(body.draftRevision) || body.draftRevision<0)throw staleDraft()
+    draft=await claimDraft(admin,user.id,await draftKey(user.id,body.draftKey),body.draftKey,body.draftRevision)
+    providerStarted=true
+    const response=await executeGmailSend(request,env,config,body,user)
+    const result=await response.clone().json()
+    await finishSend(admin,operation.row,'sent',result)
+    if(draft)try{await finishDraft(admin,draft,null)}catch{console.error('Sent draft cleanup pending')}
+    return response
+  }catch(error){
+    const definitive=!providerStarted || (error.status>=400 && error.status<500 && error.category!=='send_uncertain')
+    await finishSend(admin,operation.row,definitive?'failed':'uncertain')
+    if(draft)try{await finishDraft(admin,draft,draft.data)}catch{console.error('Draft lease cleanup pending')}
+    if(!definitive)throw Object.assign(new Error('לא ניתן לאשר אם המייל נשלח. בדקו בדואר יוצא ב-Gmail; שליחה חוזרת נחסמה.'),{status:409,category:'send_uncertain'})
+    throw error
+  }
+}
+
+async function executeGmailSend(request,env,config,body,user) {
   const projectContext = body.projectId ? await mailProjectContext(request, env, config, user, body) : null
   const payload = await buildGmailMessage(body, env, config, user.id)
   const saved = body.draftKey ? await readMailDraft(env, await draftKey(user.id, body.draftKey)) : null
@@ -2046,6 +2104,8 @@ async function routeApi(request, env) {
     return apiJson(request, { ...reads, driveCursor: uploads.cursor, uploaded: uploads.uploaded, failed: reads.failed + uploads.failed })
   }
   if (path === '/api/google/gmail/draft' && ['GET', 'PUT', 'DELETE'].includes(request.method)) return handleGmailDraft(request, env, config)
+  if (path === '/api/google/gmail/draft-v2' && ['GET','PUT','DELETE'].includes(request.method)) return handleDraftV2(request,env,config,{requireUser:requireGoogleAreaAction,admin:supabaseAdmin,key:draftKey,legacy:readMailDraft,googleFetch,normalize:normalizeGmailMessage,attachments:validatedAttachments,build:buildGmailMessage,cleanHtml:cleanMailHtml,json:apiJson})
+  if (path === '/api/google/gmail/drafts' && request.method==='GET')return handleDraftList(request,env,config,{requireUser:requireGoogleAreaAction,admin:supabaseAdmin,googleFetch,normalize:normalizeGmailMessage,json:apiJson,legacy:readMailDraft})
   if (path === '/api/google/gmail/send' && request.method === 'POST') return handleGmailSend(request, env, config)
   if (path === '/api/google/calendar/events' && request.method === 'GET') return handleCalendarList(request, env, config)
   if (path === '/api/google/calendar/tasks/sync' && request.method === 'POST') return handleTaskCalendarSync(request, env, config, { json: apiJson, requireUser, currentMembership, allowed: rolePermissionAllowed, googleFetch })

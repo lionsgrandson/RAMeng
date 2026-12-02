@@ -55,7 +55,7 @@ async function executeRequest<T>(path: string, init: RequestInit, token: string 
   return body
 }
 
-export interface MailDraft { ownerId?: string; key: string; to: string; cc?: string; bcc?: string; subject: string; body: string; html: string; threadId?: string; attachments: MailAttachment[]; draftId?: string; updatedAt?: string; synced?: boolean }
+export interface MailDraft { projectContext?:MailProjectContext;revision?: number; requestKey?: string; ownerId?: string; key: string; to: string; cc?: string; bcc?: string; subject: string; body: string; html: string; threadId?: string; attachments: MailAttachment[]; draftId?: string; updatedAt?: string; synced?: boolean }
 export interface MailProjectContext { orgId: string; projectId: string; taskId?: string | null; categoryIds?: string[] }
 export interface MailSendResult { id: string; threadId: string; associationSaved?: boolean; subject?: string }
 export interface ProjectMailLink extends MailProjectContext { threadId: string; subject: string; from: string; to: string; date: string; snippet: string; incoming?: boolean; unread?: boolean }
@@ -91,9 +91,10 @@ export const integrationsApi = {
   linkProjectMail: (payload: MailProjectContext & { threadId: string }) => request<{ link: ProjectMailLink }>('/api/google/gmail/project-links', { method: 'PUT', body: JSON.stringify(payload) }),
   unlinkProjectMail: (payload: MailProjectContext & { threadId: string }) => request<{ ok: true }>('/api/google/gmail/project-links', { method: 'DELETE', body: JSON.stringify(payload) }),
   syncGoogle: (state: { cursor?: string; driveCursor?: string; feedsDone?: boolean; driveDone?: boolean } = {}) => request<{ cursor: string; driveCursor: string; refreshed: number; uploaded: number; failed: number }>('/api/google/sync', { method: 'POST', body: JSON.stringify(state) }),
-  mailDraft: (key: string) => request<{ draft: MailDraft | null }>(`/api/google/gmail/draft?key=${encodeURIComponent(key)}`),
-  deleteMailDraft: (key: string) => request<{ ok: boolean }>('/api/google/gmail/draft', { method: 'DELETE', body: JSON.stringify({ key }) }),
-  saveMailDraft: (draft: MailDraft) => request<{ draft: MailDraft }>('/api/google/gmail/draft', { method: 'PUT', body: JSON.stringify(draft), keepalive: new TextEncoder().encode(JSON.stringify(draft)).length < 60000 }),
+  mailDraft: (key: string, draftId = '') => request<{ draft: MailDraft | null; revision?: number;warning?:string }>(`/api/google/gmail/draft-v2?key=${encodeURIComponent(key)}&draftId=${encodeURIComponent(draftId)}`),
+  mailDrafts: (pageToken = '',query = '',localOffset=0,legacyCursor='') => request<{messages: (GmailApiMessage & {draftKey:string;draftId?:string;revision:number})[];nextPageToken:string;warning?:string;nextLocalOffset?:number|null;legacyCursor?:string}>(`/api/google/gmail/drafts?pageToken=${encodeURIComponent(pageToken)}&q=${encodeURIComponent(query)}&localOffset=${localOffset}&legacyCursor=${encodeURIComponent(legacyCursor)}`),
+  deleteMailDraft: (key: string,revision?:number,draftId?:string) => request<{ ok: boolean;revision?:number }>('/api/google/gmail/draft-v2', { method: 'DELETE', body: JSON.stringify({ key,revision,draftId }) }),
+  saveMailDraft: (draft: MailDraft) => request<{ draft: MailDraft }>('/api/google/gmail/draft-v2', { method: 'PUT', body: JSON.stringify(draft), keepalive: new TextEncoder().encode(JSON.stringify(draft)).length < 60000 }),
   mailImages: (messageId: string) => request<{ images: Record<string, string> }>(`/api/google/gmail/images?messageId=${encodeURIComponent(messageId)}`),
   mailSignature: () => request<{ html: string; enabled: boolean }>('/api/profile/signature'),
   saveMailSignature: (signature: { html: string; enabled: boolean }) => request<{ html: string; enabled: boolean }>('/api/profile/signature', { method: 'PUT', body: JSON.stringify(signature) }),
@@ -106,7 +107,7 @@ export const integrationsApi = {
   unlinkGmailTask: (taskId: string) => request<{ links: Record<string, { threadId: string; to: string }> }>('/api/google/gmail/links', { method: 'DELETE', body: JSON.stringify({ taskId }) }),
   gmailThread: (threadId: string, force = false) => request<{ messages: GmailApiMessage[]; mailboxEmail?: string }>(`/api/google/gmail/thread?threadId=${encodeURIComponent(threadId)}&force=${force}`),
   gmailSearch: (query: string) => request<{ threads: { id: string; snippet: string; subject?: string; from?: string }[] }>(`/api/google/gmail/search?q=${encodeURIComponent(query)}`),
-  sendMail: (payload: { to: string; cc?: string; bcc?: string; subject: string; body: string; html?: string; threadId?: string; attachments?: MailAttachment[]; draftKey?: string; draftId?: string; ownerId?: string } & Partial<MailProjectContext>) => request<MailSendResult>('/api/google/gmail/send', { method: 'POST', body: JSON.stringify(payload) }),
+  sendMail: (payload: { requestKey?:string;draftRevision?:number;to: string; cc?: string; bcc?: string; subject: string; body: string; html?: string; threadId?: string; attachments?: MailAttachment[]; draftKey?: string; draftId?: string; ownerId?: string } & Partial<MailProjectContext>) => request<MailSendResult>('/api/google/gmail/send', { method: 'POST', body: JSON.stringify(payload) }),
   contactMail: (emails: string[], pageToken = '', force = false) => request<{ threads: GmailThreadSummary[]; nextPageToken: string }>(`/api/google/gmail/contacts?emails=${encodeURIComponent(emails.join(','))}&pageToken=${encodeURIComponent(pageToken)}&force=${force}`),
   projectContactMail: (orgId: string, projectId: string, pageToken = '', force = false) => request<{ threads: GmailThreadSummary[]; nextPageToken: string }>(`/api/google/gmail/contacts?orgId=${encodeURIComponent(orgId)}&projectId=${encodeURIComponent(projectId)}&pageToken=${encodeURIComponent(pageToken)}&force=${force}`),
   contactCalendar: (emails: string[], from: string, to: string, force = false) => request<{ items: GoogleCalendarEvent[]; partial?: boolean }>(`/api/google/calendar/contacts?emails=${encodeURIComponent(emails.join(','))}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&force=${force}`),

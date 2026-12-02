@@ -5,6 +5,7 @@ export const businessFamilies = {
   project_status: { area: 'projects', defaults: ['בתכנון', 'בביצוע', 'בהמתנה', 'הושלם', 'מוקפא'] },
   contact_status: { area: 'contacts', defaults: ['ליד', 'פעיל', 'בהמתנה', 'לא פעיל'] },
   priority: { area: 'tasks', defaults: ['נמוכה', 'רגילה', 'גבוהה', 'דחופה'] },
+  task_color: { area: 'tasks', defaults: [] },
   report_status: { area: 'reports', defaults: ['פתוח', 'לא תקין', 'בוצע חלקית', 'לא בוצע', 'תקין', 'בוצע', 'סגור'] },
   plan_status: { area: 'files', defaults: ['טיוטה', 'לעיון', 'לאישור', 'מאושרת', 'לביצוע', 'מבוטלת', 'עדות (As Made)'] },
   quote_status: { area: 'finance', defaults: ['טיוטה', 'נשלחה', 'אושרה', 'נדחתה', 'שולמה חלקית', 'שולמה'] },

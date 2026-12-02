@@ -5,7 +5,7 @@ import { WorkspaceSaveContext } from './WorkspaceSave'
 import { normalizeChoice, choiceKey } from '../lib/businessOptions'
 
 export interface DropdownOption { value: string; label: string }
-export interface CreationField { key: string; label: string; required?: boolean; type?: 'text' | 'email' }
+export interface CreationField { key: string; label: string; required?: boolean; type?: 'text' | 'email' | 'color' }
 
 type Props = {
   label: string

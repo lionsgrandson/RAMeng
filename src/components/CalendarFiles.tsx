@@ -70,7 +70,7 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
     }
   }
 
-  useEffect(() => { if (canSync) void sync(); const refresh = () => { if (canSync) void sync() }; window.addEventListener('rameng-google-synced', refresh); return () => window.removeEventListener('rameng-google-synced', refresh) }, [canSync])
+  useEffect(() => { if (canSync) void sync(); const refresh = () => { if (canSync) void sync() }; window.addEventListener('rameng-google-synced', refresh); window.addEventListener('rameng-calendar-synced', refresh); return () => {window.removeEventListener('rameng-google-synced', refresh);window.removeEventListener('rameng-calendar-synced', refresh)} }, [canSync])
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()

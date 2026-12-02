@@ -4,6 +4,7 @@ import {configureBackend,getBackend} from '../../src/lib/backend'
 import {useUnreadMail} from '../../src/lib/useUnreadMail'
 import ProjectMail from '../../src/components/ProjectMail'
 import TaskConversation from '../../src/components/TaskConversation'
+import TaskCalendarSync from '../../src/components/TaskCalendarSync'
 import {cloneWorkspace} from '../../src/seed'
 
 configureBackend({supabaseUrl:'https://synthetic.supabase.co',supabaseAnonKey:'public',apiBase:'',configured:true,googleClientId:''})
@@ -19,6 +20,8 @@ function Unread() {
 function Fixture() {
   const [mounted,setMounted] = useState(true)
   const mode = new URLSearchParams(location.search).get('mode')
+  if(mode==='calendar')return <CalendarFixture/>
   return <><button onClick={() => setMounted(value => !value)}>Toggle view</button>{mounted && (mode === 'unread' ? <Unread/> : mode === 'task' ? <TaskConversation task={task} workspace={workspace} orgId="synthetic-org" canSend={false}/> : <ProjectMail workspace={workspace} orgId="synthetic-org" permissions={{view:true,create:false,edit:false,delete:false} as any}/>)}</>
 }
+function CalendarFixture(){const [value,setValue]=useState({...workspace,tasks:[{...task,dueDate:'2026-12-10',dueTime:'14:00',dueTimeZone:'Asia/Jerusalem'}]});return <><Unread/><button onClick={()=>setValue(current=>({...current,tasks:current.tasks.map(task=>({...task,dueTime:'15:30'}))}))}>Change deadline time</button><button onClick={()=>setValue(current=>({...current,settings:{...current.settings,timeZone:'UTC'}}))}>Change timezone</button><TaskCalendarSync orgId="synthetic-org" userId="synthetic-user" workspace={value} enabled ready/></>}
 createRoot(document.getElementById('root')!).render(<Fixture/>)

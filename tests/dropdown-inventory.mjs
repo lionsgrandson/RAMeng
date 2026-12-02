@@ -4,7 +4,7 @@ import {readdir,readFile,mkdir,writeFile} from 'node:fs/promises'
 import {join,relative} from 'node:path'
 const root=process.argv[2] || 'src'
 const output=process.argv[3] || 'artifacts/audit/dropdown-inventory'
-const controls=new Set(['select','datalist','CreatableSelect','BusinessSelect','LinkedRecordSelect','ClientMultiPicker','CategoryPicker','TaskProfessionSelect','ProjectReportTypes','AddressAutocomplete','TaskContactAssignment'])
+const controls=new Set(['select','datalist','CreatableSelect','BusinessSelect','LinkedRecordSelect','ClientMultiPicker','CategoryPicker','TaskProfessionSelect','ProjectReportTypes','AddressAutocomplete','TaskContactAssignment','InternalAssigneeSelect','TaskColorSelect','BusinessRecordPicker','ProfessionPicker'])
 const rows=[]
 async function walk(directory){for(const entry of await readdir(directory,{withFileTypes:true})){const path=join(directory,entry.name);if(entry.isDirectory())await walk(path);else if(path.endsWith('.tsx')){
   const source=await readFile(path,'utf8'),file=ts.createSourceFile(path,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)

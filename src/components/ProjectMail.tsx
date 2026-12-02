@@ -1,3 +1,5 @@
+import InternalAssigneeSelect from './InternalAssigneeSelect'
+import MailDraftFolder from './MailDraftFolder'
 import { projectContactEmails } from '../../shared/projectContacts'
 import { replyRecipients } from '../lib/mailReply'
 import CreatableSelect, { textChoices } from './CreatableSelect'
@@ -75,6 +77,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const tasks = workspace.tasks.filter(task => task.projectId === projectId)
   const association = links.find(link => link.threadId === selected && link.orgId === orgId)
   const refresh = async (more = false, propagate = false) => {
+    if(folder==='drafts'&&!project)return
     nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS
     const version = ++generation.current; setBusy(true); setError('')
     try {
@@ -118,6 +121,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const refreshCurrent = useRef(refresh); refreshCurrent.current = refresh
   const selectedCurrent = useRef(selected); selectedCurrent.current = selected
   useEffect(() => {
+    if(folder==='drafts'&&!project)return
     let active = true; let polling = false; let failures = 0
     const refreshMail = async () => {
       if (!active || polling || document.hidden || !navigator.onLine || operation.current || Date.now() < nextRefreshAt.current) return
@@ -145,7 +149,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       document.removeEventListener('visibilitychange', refreshMail)
       window.removeEventListener('rameng-google-synced', reconnected)
     }
-  }, [project?.id, orgId])
+  }, [project?.id, orgId,folder])
   useEffect(() => {
     let active = true; setMessages([]); setLoadingThread(!!selected)
     if (selected) void integrationsApi.gmailThread(selected, true).then(async result => {
@@ -216,9 +220,10 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const [readFilter, setReadFilter] = useState('all')
   const rows = baseRows.filter(row => (!actionableOnly || /לטיפול|נא |נדרש|בקשה|אישור|follow.?up|please|action|request/i.test(`${row.subject} ${row.snippet}`)) && (!project || `${row.subject} ${row.from} ${row.to} ${row.snippet}`.toLowerCase().includes(search.toLowerCase())) && (readFilter === 'all' || (readFilter === 'unread' ? row.unread : !row.unread)) && (!categoryFilter || links.find(link => link.threadId === row.threadId)?.categoryIds?.includes(categoryFilter)))
   const availableCategories = workspace.categories
+  if(folder==='drafts'&&!project)return <section className="card mailbox"><div className="card-head"><div><h2>טיוטות</h2><small>רענון אוטומטי כל שעתיים, או בלחיצה על רענון טיוטות</small></div></div><nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" onClick={()=>setFolder('inbox')}>דואר נכנס</button><button type="button" onClick={()=>setFolder('sent')}>דואר יוצא</button><button type="button" aria-pressed>טיוטות</button></nav><MailDraftFolder workspace={workspace} canEdit={permissions.create}/></section>
   return <section ref={mailboxRef} className={`card contact-mail mailbox ${selected || composing ? 'mailbox-reading' : ''} ${composing ? 'mailbox-composing' : ''}`}>
     <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'} · רענון אוטומטי כל שעתיים כשהמסך פתוח, או בלחיצה על רענון{project && ' · התכתבויות עם לקוחות ואנשי קשר בפרויקט, ושיוכים ידניים'}</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
-    {!project && <nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" aria-pressed={folder === 'inbox'} disabled={composeBusy} onClick={() => { backToList(); setFolder('inbox') }}>דואר נכנס</button><button type="button" aria-pressed={folder === 'sent'} disabled={composeBusy} onClick={() => { backToList(); setFolder('sent') }}>דואר יוצא</button></nav>}
+    {!project && <nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" aria-pressed={folder === 'inbox'} disabled={composeBusy} onClick={() => { backToList(); setFolder('inbox') }}>דואר נכנס</button><button type="button" aria-pressed={folder === 'sent'} disabled={composeBusy} onClick={() => { backToList(); setFolder('sent') }}>דואר יוצא</button><button type="button" disabled={composeBusy} onClick={() => { backToList(); setFolder('drafts') }}>טיוטות</button></nav>}
     <div className="page-action-row"><button type="button" className="secondary" aria-expanded={showJournal} onClick={() => setShowJournal(value => !value)}>יומן תקשורת ארגוני</button><button type="button" className="secondary" aria-pressed={actionableOnly} onClick={() => setActionableOnly(value => !value)}>מיילים מוצעים לטיפול (לפי מילות מפתח)</button></div>
     {actionableOnly && <p>הצעות לפי מילים בנושא ובתקציר בלבד. בדקו את ההודעה ואשרו ידנית כל משימה.</p>}
     {showJournal && <CommunicationJournal setWorkspace={setWorkspace} orgId={orgId} workspace={workspace} projectId={project?.id} selectedThreadId={selected} canShare={permissions.create} />}
@@ -268,7 +273,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
         <BusinessRecordPicker kind="project" label="פרויקט למשימה" name="projectId" required workspace={workspace} setWorkspace={setWorkspace} value={draftProjectId} canCreate={canCreateProject} onChange={id => { setDraftProjectId(id); setDraftCategories([]) }} />
         <ProfessionPicker workspace={workspace} setWorkspace={setWorkspace} projectId={draftProjectId} value={draftCategories[0] || ''} onChange={id => setDraftCategories(id ? [id] : [])} canCreate={canCreateTask} />
         <BusinessRecordPicker kind="contact" label="איש קשר חיצוני" name="externalContactId" workspace={workspace} setWorkspace={setWorkspace} projectId={draftProjectId} value={draftContact} onChange={setDraftContact} canCreate={canCreateContact} />
-        <label>אחראי למשימה<select name="assigneeId" defaultValue=""><option value="">ללא אחראי</option>{workspace.team.filter(member => member.active && !member.external).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
+        <label>אחראי למשימה<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="assigneeId" defaultValue="" /></label>
         <label>סטטוס<CreatableSelect label="סטטוס" name="status" options={textChoices(workspace.taskStatuses)} onCreate={canCreateTask && setWorkspace ? name => {setWorkspace(current => createTaskStatus(current,name));return name} : undefined} /></label>
         <label>עדיפות למשימה<BusinessSelect family="priority" label="עדיפות" name="priority" defaultValue="רגילה" legacy={workspace.tasks.map(task=>task.priority)} /></label><label>תאריך יעד<input type="date" name="dueDate" /></label><label>שעת יעד<input type="time" name="dueTime" /></label>
         <p>שמירה פנימית בלבד — איש הקשר לא יקבל הודעה.</p><div className="form-actions"><button type="button" className="secondary" onClick={() => setEmailDraft(null)}>ביטול</button><button type="submit" className="primary">אישור ויצירת משימה</button></div>

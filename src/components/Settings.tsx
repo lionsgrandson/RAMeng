@@ -217,7 +217,7 @@ function GoogleWorkspaceSettings({ canConfigure }: { canConfigure: boolean }) {
   if (loading) return <section className="card settings-card"><div className="loading-state"><RefreshCw className="spin" /> טוען את חיבור Google שלך...</div></section>
 
   return <section className="card settings-card">
-    <div className="card-head"><div><h2>Google Workspace</h2><p>Gmail, יומן ו-Drive · עדכון אוטומטי פעם ביום. ניתן לסנכרן ידנית בכל עת.</p></div><button type="button" className="secondary" onClick={() => void refresh()}><RefreshCw /> רענון</button></div>
+    <div className="card-head"><div><h2>Google Workspace</h2><p>Gmail נבדק כל שעתיים כשהמערכת פתוחה. אפשר לרענן מיילים, יומן ו-Drive ידנית בכל עת.</p></div><button type="button" className="secondary" onClick={() => void refresh()}><RefreshCw /> רענון</button></div>
     {error && <div className="error-banner" role="alert">{error}</div>}
     {message && <div className="success-banner" role="status">{message}</div>}
     <div className="integration-health">

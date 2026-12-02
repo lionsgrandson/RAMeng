@@ -21,6 +21,9 @@ async function scenario(name, action, query = '', route = 'tasks', contextOption
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...contextOptions })
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
+  // The first navigation also waits for Vite's cold module compilation.
+  // Keep the shorter interaction deadline for actual UI actions.
+  page.setDefaultNavigationTimeout(60000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   // Fixtures must not make any requests to production or Google services.

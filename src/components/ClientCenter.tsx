@@ -1,3 +1,6 @@
+import TaskColorSelect, {useTaskColors} from './TaskColorSelect'
+import {taskColor as resolveTaskColor} from '../lib/taskColors'
+import InternalAssigneeSelect from './InternalAssigneeSelect'
 import LinkedRecordSelect from './LinkedRecordSelect'
 import BusinessSelect from './BusinessSelect'
 import { jerusalemInstant, taskDeadlineFields } from '../lib/taskTime'
@@ -46,17 +49,6 @@ type Props = {
 
 type ClientTab = 'overview' | 'projects' | 'tasks' | 'timeline' | 'messages' | 'files' | 'finance' | 'activity'
 
-const CLIENT_TASK_COLORS = [
-  { id: '', label: 'ללא צבע', hex: '#d5dbd6' },
-  { id: 'red', label: 'אדום', hex: '#d65a5a' },
-  { id: 'orange', label: 'כתום', hex: '#dc8b3d' },
-  { id: 'yellow', label: 'צהוב', hex: '#d5b63f' },
-  { id: 'green', label: 'ירוק', hex: '#4f9a68' },
-  { id: 'blue', label: 'כחול', hex: '#4f78c8' },
-  { id: 'purple', label: 'סגול', hex: '#7d62bd' },
-  { id: 'gray', label: 'אפור', hex: '#7d8780' },
-] as const
-const clientTaskColor = (id?: string) => CLIENT_TASK_COLORS.find((item) => item.id === (id || '')) || CLIENT_TASK_COLORS[0]
 
 function ClientTaskAssociation({workspace,setWorkspace,task,contactId,canCreateContact,canCreateProfession,disabled=false}:{workspace:Workspace;setWorkspace:Dispatch<SetStateAction<Workspace>>;task?:Task;contactId?:string;canCreateContact:boolean;canCreateProfession:boolean;disabled?:boolean}) {
   const [externalId,setExternalId]=useState(task?.externalContactId || contactId || '')
@@ -154,6 +146,8 @@ function ClientDirectory({ workspace, setWorkspace, onSelectClient, canEditConta
 }
 
 function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, canEditContacts, canEditProjects, canEditTasks, canEditCommunication, canEditFinance, contactPermissions, projectPermissions, taskPermissions, communicationPermissions, financePermissions, calendarPermissions, filePermissions, isAdmin, actor, clientId }: Props & { clientId: string }) {
+  const CLIENT_TASK_COLORS = useTaskColors()
+  const clientTaskColor = (id?:string) => resolveTaskColor(id,CLIENT_TASK_COLORS)
   const contactAccess: AreaPermissions = contactPermissions || { view: true, create: canEditContacts, edit: canEditContacts, status: canEditContacts, delete: canEditContacts }
   const projectAccess: AreaPermissions = projectPermissions || { view: true, create: canEditProjects, edit: canEditProjects, status: canEditProjects, delete: canEditProjects }
   const taskAccess: AreaPermissions = taskPermissions || { view: true, create: canEditTasks, edit: canEditTasks, status: canEditTasks, delete: canEditTasks }
@@ -418,9 +412,9 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
     {tab === 'tasks' && taskAccess.view && <section className="card"><div className="card-head"><h2>משימות</h2>{canCreateTasks && projects.length > 0 && <button type="button" className="primary" onClick={() => setAddingTask(true)}><Plus /> משימה חדשה</button>}</div><div className="client-task-table">{tasks.map((task) => <article key={task.id} style={{ borderInlineStartColor: clientTaskColor(task.colorTag).hex }}>
       <div className="client-task-title"><span>שם משימה{task.scheduledTime && <> · שעה <bdi dir="ltr">{task.scheduledTime}</bdi></>}</span>{canUpdateTasks ? <input aria-label={`שם משימה ${task.title}`} value={task.title} onChange={(e) => patchTask(task.id, { title: e.target.value })} /> : <strong>{task.title}</strong>}<small>{workspace.projects.find((project) => project.id === task.projectId)?.name || 'ללא פרויקט'}</small><button type="button" className="text-button" onClick={() => setEditingTask(task)}>כל הפרטים</button></div>
       <label className="inline-control-label"><span>סטטוס</span>{canStatusTasks ? <CreatableSelect label="סטטוס" value={task.status} options={textChoices(workspace.taskStatuses)} onValueChange={value => patchTask(task.id, { status: value })} onCreate={canCreateTasks && canUpdateTasks ? name => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} /> : <Chip tone={task.status === 'דורש מעקב' ? 'bad' : 'brand'}>{task.status}</Chip>}</label>
-      <label className="inline-control-label"><span>אחראי</span>{canUpdateTasks ? <select value={task.assigneeId || ''} onChange={(e) => patchTask(task.id, { assigneeId: e.target.value || undefined })}><option value="">ללא אחראי</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select> : <span>{workspace.team.find((member) => member.id === task.assigneeId)?.name || 'ללא אחראי'}</span>}</label>
+      <label className="inline-control-label"><span>אחראי</span>{canUpdateTasks ? <InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} value={task.assigneeId || ''} onValueChange={value => patchTask(task.id, { assigneeId: value || undefined })} /> : <span>{workspace.team.find((member) => member.id === task.assigneeId)?.name || 'ללא אחראי'}</span>}</label>
       <label className="inline-control-label"><span>מעקב</span>{canUpdateTasks ? <input type="date" value={task.followUpDate || ''} onChange={(e) => patchTask(task.id, { followUpDate: e.target.value || undefined })} /> : <span>{dateLabel(task.followUpDate || task.dueDate)}</span>}</label>
-      <label className="inline-control-label color-label"><span>צבע</span>{canUpdateTasks ? <select value={task.colorTag || ''} onChange={(e) => patchTask(task.id, { colorTag: e.target.value || undefined })}>{CLIENT_TASK_COLORS.map((item) => <option key={item.id || 'none'} value={item.id}>{item.label}</option>)}</select> : <span className="color-readonly"><i style={{ backgroundColor: clientTaskColor(task.colorTag).hex }} />{clientTaskColor(task.colorTag).label}</span>}</label>
+      <label className="inline-control-label color-label"><span>צבע</span>{canUpdateTasks ? <TaskColorSelect label="צבע" value={task.colorTag || ''} onValueChange={value => patchTask(task.id, { colorTag: value || undefined })}/> : <span className="color-readonly"><i style={{ backgroundColor: clientTaskColor(task.colorTag).hex }} />{clientTaskColor(task.colorTag).label}</span>}</label>
     </article>)}{!tasks.length && <EmptyState title="אין משימות ללקוח" text={projects.length ? 'הוסיפו משימה לאחד הפרויקטים.' : 'כדי ליצור משימה ללקוח יש ליצור קודם פרויקט.'} />}</div></section>}
 
     {tab === 'timeline' && calendarAccess.view && <ContactCalendar key={contact.id} contacts={[contact]} />}
@@ -463,7 +457,7 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
     {canCreateProjects && addingProject && <Modal title="פרויקט חדש ללקוח" onClose={() => setAddingProject(false)} wide><form className="form-grid two-col" onSubmit={createProject}>
       <Field label="שם הפרויקט"><input name="name" required /></Field><Field label="כתובת *" hint="שדה חובה — התחילו להקליד ובחרו מההצעות"><AddressAutocomplete name="address" required existingAddresses={workspace.projects.map((item) => item.address)} placeholder="רחוב, מספר, עיר" /></Field>
       <ContactFields contacts={workspace.contacts} /><Field label="סטטוס"><BusinessSelect family="project_status" label="סטטוס פרויקט" name="status" defaultValue="בתכנון" legacy={projectStatuses(workspace)} /></Field>
-      <Field label="מנהל פרויקט"><select name="managerId"><option value="">לא משויך</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></Field>
+      <Field label="מנהל פרויקט"><InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="managerId" /></Field>
       <Field label="תאריך התחלה"><input name="startDate" type="date" /></Field><Field label="יעד"><input name="targetDate" type="date" /></Field>
       <Field label="הערות"><textarea name="notes" rows={4} /></Field>
       <div className="form-actions full"><button className="secondary" type="button" onClick={() => setAddingProject(false)}>ביטול</button><button className="primary">יצירת פרויקט</button></div>
@@ -474,8 +468,8 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       <Field label="משימה"><input name="title" required /></Field>
       <Field label="סטטוס"><CreatableSelect label="סטטוס" name="status" defaultValue={workspace.taskStatuses[0] || 'טרם התחיל'} options={textChoices(workspace.taskStatuses)} onCreate={canCreateTasks && canUpdateTasks ? name => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} /></Field>
       <Field label="עדיפות"><BusinessSelect family="priority" label="עדיפות" legacy={workspace.tasks.map(task => task.priority)} name="priority" /></Field>
-      <Field label="צבע / קטלוג"><select name="colorTag"><option value="">ללא צבע</option>{CLIENT_TASK_COLORS.filter((item) => item.id).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
-      <Field label="אחראי"><select name="assigneeId"><option value="">ללא אחראי</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></Field>
+      <Field label="צבע / קטלוג"><TaskColorSelect label="צבע" name="colorTag"/></Field>
+      <Field label="אחראי"><InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="assigneeId" /></Field>
       <ClientTaskAssociation workspace={workspace} setWorkspace={setWorkspace} contactId={contact.id} canCreateContact={contactAccess.create} canCreateProfession={canCreateTasks} />
       <Field label="תאריך התחלה"><input name="startDate" type="date" /></Field>
       <Field label="תאריך סיום"><input name="dueDate" type="date" /></Field><Field label="שעת יעד"><input name="dueTime" type="time" /></Field>
@@ -491,8 +485,8 @@ function ClientWorkspace({ workspace, setWorkspace, onSelectClient, onProject, c
       <Field label="שם המשימה"><input name="title" required defaultValue={editingTask.title} disabled={!canUpdateTasks} /></Field>
       <Field label="סטטוס"><CreatableSelect label="סטטוס" name="status" defaultValue={editingTask.status} disabled={!canStatusTasks} options={textChoices(workspace.taskStatuses)} onCreate={canCreateTasks && canUpdateTasks ? name => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} /></Field>
       <Field label="עדיפות"><BusinessSelect family="priority" label="עדיפות" legacy={workspace.tasks.map(task => task.priority)} name="priority" defaultValue={editingTask.priority} disabled={!canUpdateTasks} /></Field>
-      <Field label="צבע / קטלוג"><select name="colorTag" defaultValue={editingTask.colorTag || ''} disabled={!canUpdateTasks}>{CLIENT_TASK_COLORS.map((item) => <option key={item.id || 'none'} value={item.id}>{item.label}</option>)}</select></Field>
-      <Field label="אחראי"><select name="assigneeId" defaultValue={editingTask.assigneeId || ''} disabled={!canUpdateTasks}><option value="">ללא אחראי</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select></Field>
+      <Field label="צבע / קטלוג"><TaskColorSelect label="צבע" name="colorTag" defaultValue={editingTask.colorTag || ''} disabled={!canUpdateTasks}/></Field>
+      <Field label="אחראי"><InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="assigneeId" defaultValue={editingTask.assigneeId || ''} disabled={!canUpdateTasks} /></Field>
       <ClientTaskAssociation workspace={workspace} setWorkspace={setWorkspace} task={editingTask} canCreateContact={contactAccess.create} canCreateProfession={canUpdateTasks} disabled={!canUpdateTasks} />
       <Field label="תאריך התחלה"><input name="startDate" type="date" defaultValue={editingTask.startDate || ''} disabled={!canUpdateTasks} /></Field>
       <Field label="יעד"><input name="dueDate" type="date" defaultValue={editingTask.dueDate || ''} disabled={!canUpdateTasks} /></Field><Field label="שעת יעד"><input name="dueTime" type="time" defaultValue={editingTask.dueTime || ''} disabled={!canUpdateTasks} /></Field>

@@ -69,6 +69,22 @@ export async function runConcurrencyChecks(database) {
     assert.equal((await root.query("select count(*)::int n from public.business_options where org_id=$1 and family='priority'", [org])).rows[0].n, 3)
     assert.deepEqual((await root.query('select data from public.workspace_state where org_id=$1', [org])).rows[0].data, final)
     console.log('PASS concurrent option creation returns one canonical duplicate and retains distinct writes without touching parent records')
+    const mailA=database.getPgClient(),mailB=database.getPgClient()
+    await Promise.all([mailA.connect(),mailB.connect()])
+    try{
+      await Promise.all([mailA.query('set role service_role'),mailB.query('set role service_role')])
+      const mailBPid=(await mailB.query('select pg_backend_pid() as pid')).rows[0].pid
+      await mailA.query('begin')
+      await mailA.query("select public.claim_mail_draft($1,'qa-concurrent-draft','qa:concurrency',0)",[manager])
+      const stale=mailB.query("select public.claim_mail_draft($1,'qa-concurrent-draft','qa:concurrency',0)",[manager]).then(()=>({ok:true}),error=>({error}))
+      await waitForLock(mailBPid);await mailA.query('commit')
+      assert.equal((await stale).error?.code,'40001')
+      const sendSql="insert into public.mail_send_operations(user_id,request_key,request_hash,state) values($1,'fd000000-0000-0000-0000-000000000001','same-hash','sending')"
+      const sends=await Promise.allSettled([mailA.query(sendSql,[manager]),mailB.query(sendSql,[manager])])
+      assert.equal(sends.filter(result=>result.status==='fulfilled').length,1)
+      assert.equal(sends.find(result=>result.status==='rejected').reason.code,'23505')
+      console.log('PASS parallel database sessions serialize draft revisions and permit one claim per send key')
+    }finally{await mailA.query('rollback').catch(()=>{});await Promise.all([mailA.end(),mailB.end()])}
   } finally {
     await Promise.allSettled([admin.query('rollback'), external.query('rollback')])
     await Promise.all([root.end(), admin.end(), external.end()])

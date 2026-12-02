@@ -9,7 +9,7 @@ export default function TaskCalendarSync({ orgId, userId, workspace, enabled, re
   const running = useRef(false)
   const queued = useRef(false)
   const retryState = useRef({ failures: 0, nextAt: 0 })
-  const signature = JSON.stringify([orgId, userId, workspace.tasks.map(task => [task.id, task.projectId, task.title, task.description, task.status, task.startDate, task.dueDate, task.followUpDate, task.scheduledTime]), workspace.projects.map(project => [project.id, project.name])])
+  const signature = JSON.stringify([orgId, userId, workspace.settings.timeZone, workspace.tasks.map(task => [task.id, task.projectId, task.title, task.description, task.status, task.startDate, task.dueDate, task.dueTime, task.dueAt, task.dueTimeZone, task.followUpDate, task.scheduledTime]), workspace.projects.map(project => [project.id, project.name])])
   useEffect(() => {
     const retry = () => { if (document.visibilityState !== 'visible') return; retryState.current = { failures: 0, nextAt: 0 }; setAttempt(value => value + 1) }
     const automaticRetry = () => { if (document.visibilityState === 'visible' && navigator.onLine && retryState.current.failures < 5 && Date.now() >= retryState.current.nextAt) setAttempt(value => value + 1) }
@@ -39,7 +39,7 @@ export default function TaskCalendarSync({ orgId, userId, workspace, enabled, re
         }
         if (!result.synced) throw new Error(`${result.failed} עדכונים ממתינים לניסיון נוסף.`)
         retryState.current = { failures: 0, nextAt: Date.now() + 5 * 60000 }
-        if (result.created || result.updated || result.deleted) window.dispatchEvent(new Event('rameng-google-synced'))
+        if (result.created || result.updated || result.deleted) window.dispatchEvent(new Event('rameng-calendar-synced'))
       })().catch(e => {
         const failures = retryState.current.failures + 1
         retryState.current = { failures, nextAt: Date.now() + Math.min(15 * 60000, 60000 * 2 ** Math.min(failures, 4)) + Math.random() * 15000 }

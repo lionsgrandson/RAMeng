@@ -88,8 +88,9 @@ export default function UserManagement({ orgId, canManage, isDeveloper, workspac
       external: member.role === 'external',
     }))
     const current = JSON.stringify(workspace.team)
-    const incoming = JSON.stringify(mapped)
-    if (current !== incoming) setWorkspace((state) => ({ ...state, team: mapped }))
+    const retained = workspace.team.filter(member => member.staffOnly && !mapped.some(user => user.id === member.id))
+    const incoming = JSON.stringify([...mapped,...retained])
+    if (current !== incoming) setWorkspace((state) => ({ ...state, team: [...mapped,...state.team.filter(member => member.staffOnly && !mapped.some(user => user.id === member.id))] }))
   }
 
   const refresh = async () => {
@@ -261,6 +262,7 @@ export default function UserManagement({ orgId, canManage, isDeveloper, workspac
 
     {error && <div className="error-banner" role="alert">{error}</div>}
     {message && <div className="success-banner" role="status">{message}</div>}
+    {workspace.team.some(member=>member.staffOnly)&&<section className="staff-records"><h3>אחראים פנימיים ללא חשבון משתמש</h3><p>רשומות צוות לשיוך משימות בלבד. הן אינן מעניקות כניסה למערכת. הזמנת משתמש מתבצעת בנפרד בכפתור ״הוספת משתמש״.</p>{workspace.team.filter(member=>member.staffOnly).map(member=><div className="toolbar" key={member.id}><label>שם אחראי<input aria-label={`שם אחראי ${member.name}`} disabled={!canManage} value={member.name} onChange={event=>setWorkspace(current=>({...current,team:current.team.map(row=>row.id===member.id?{...row,name:event.target.value}:row)}))}/></label><span dir="ltr">{member.email}</span><label><input type="checkbox" disabled={!canManage} checked={member.active} onChange={event=>setWorkspace(current=>({...current,team:current.team.map(row=>row.id===member.id?{...row,active:event.target.checked}:row)}))}/>פעיל לשיוך</label></div>)}</section>}
     {loading ? <div className="loading-state"><RefreshCw className="spin" /> טוען משתמשים...</div> : <div className="table-scroll">
       <table className="data-table">
         <thead><tr><th scope="col">משתמש</th><th scope="col">מייל</th><th scope="col">תפקיד</th><th scope="col">גישה</th><th scope="col">הרשאות</th><th scope="col">פעולות</th></tr></thead>

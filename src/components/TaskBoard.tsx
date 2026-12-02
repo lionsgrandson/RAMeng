@@ -1,3 +1,6 @@
+import TaskColorSelect, {useTaskColors} from './TaskColorSelect'
+import {taskColor as resolveTaskColor} from '../lib/taskColors'
+import InternalAssigneeSelect from './InternalAssigneeSelect'
 import LinkedRecordSelect from './LinkedRecordSelect'
 import BusinessSelect from './BusinessSelect'
 import { taskTreeRows } from '../lib/taskTree'
@@ -13,7 +16,7 @@ import TaskDetails from './TaskDetails'
 import ProfessionPicker from './ProfessionPicker'
 import BusinessRecordPicker from './BusinessRecordPicker'
 import { percentageTaskColumns, taskTableMinWidth, visibleTaskColumns } from '../lib/taskColumns'
-import { DisplayContext } from './DisplaySettings'
+import DisplaySettings, { DisplayContext } from './DisplaySettings'
 import { orderedColumns, reorderColumn } from '../lib/columnOrder'
 import { useColumnReorder } from './ColumnReorder'
 import { TaskDeliveryStatus } from './TaskNotifications'
@@ -52,17 +55,6 @@ type Props = {
 type TaskView = 'active' | 'archive'
 
 const COMPLETED_STATUSES = ['בוצע', 'סגור']
-const TASK_COLOR_OPTIONS = [
-  { id: '', label: 'ללא צבע', hex: '#d5dbd6' },
-  { id: 'red', label: 'אדום', hex: '#d65a5a' },
-  { id: 'orange', label: 'כתום', hex: '#dc8b3d' },
-  { id: 'yellow', label: 'צהוב', hex: '#d5b63f' },
-  { id: 'green', label: 'ירוק', hex: '#4f9a68' },
-  { id: 'blue', label: 'כחול', hex: '#4f78c8' },
-  { id: 'purple', label: 'סגול', hex: '#7d62bd' },
-  { id: 'gray', label: 'אפור', hex: '#7d8780' },
-] as const
-const taskColor = (id?: string) => TASK_COLOR_OPTIONS.find((item) => item.id === (id || '')) || TASK_COLOR_OPTIONS[0]
 // Status changes are immediately available to external users; completion metadata
 // is normalized by the server after save and can briefly retain its old value.
 export const isCompleted = (task: Task) => COMPLETED_STATUSES.includes(task.status) || (!task.status && Boolean(task.completedAt))
@@ -74,12 +66,15 @@ const fieldValue = (task: Task, column: TaskColumn, workspace?: Workspace) => {
 }
 
 export default function TaskBoard({ canUploadFiles = false, canInviteExternal = false, workspace, setWorkspace, projectId, onEmail, onProject, onContact, canEdit = true, permissions, focusTaskId, attentionOnly = false, onClearAttention, startCreating = false, orgId, canEditProject = false, canCreateProjects = false, canCreateContacts = false, canSendMail = false, onCreateReportFromTasks }: Props) {
+  const TASK_COLOR_OPTIONS = useTaskColors()
+  const taskColor = (id?:string) => resolveTaskColor(id,TASK_COLOR_OPTIONS)
   const taskPermissions: AreaPermissions = permissions || { view: true, create: canEdit, edit: canEdit, status: canEdit, delete: canEdit }
   const canCreate = taskPermissions.create
   const canUpdate = taskPermissions.edit
   const canStatus = taskPermissions.status || taskPermissions.edit
   const canDelete = taskPermissions.delete
   const [commentTask, setCommentTask] = useState<Task | null>(null)
+  const [tableSettings,setTableSettings] = useState(false)
   const [contactTask, setContactTask] = useState<Task | null>(null)
   const [detailsId, setDetailsId] = useState(''); const [newProjectId, setNewProjectId] = useState(projectId || ''); const [newContactId, setNewContactId] = useState(''); const [newProfession, setNewProfession] = useState('')
   const tableRef = useRef<HTMLDivElement>(null)
@@ -344,6 +339,8 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
   const defaultProjectId = selectedParent?.projectId || projectId || (projectFilter !== 'הכל' && projectFilter !== '__none__' ? projectFilter : '')
 
   return <div className="task-board-wrap">
+    <div className="page-action-row"><button type="button" className="secondary" onClick={()=>setTableSettings(true)}><Settings2/> התאמת טבלת משימות</button></div>
+    {tableSettings&&<Modal title="התאמת טבלת משימות" wide onClose={()=>setTableSettings(false)}><DisplaySettings workspace={workspace} setWorkspace={setWorkspace} canViewTasks={taskPermissions.view} canEditTasks={canUpdate} canCreateTasks={canCreate} canDeleteTasks={canDelete}/></Modal>}
     {attentionOnly && <div className="attention-filter-banner" role="status"><strong>מציג רק נושאים שדורשים טיפול</strong>{onClearAttention && <button type="button" className="secondary" onClick={onClearAttention}>הצגת כל המשימות</button>}</div>}
     <div className="task-view-tabs" role="tablist" aria-label="תצוגת משימות">
       <button type="button" role="tab" aria-selected={view === 'active'} className={view === 'active' ? 'active' : ''} onClick={() => setView('active')}>משימות פעילות <span>{activeCount}</span></button>
@@ -413,12 +410,12 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
               {column.key === '__select' ? <input type="checkbox" aria-label={`בחירת ${task.title} לסיכום פגישה`} checked={selectedIds.includes(task.id)} onChange={event => setSelectedIds(current => event.target.checked ? [...current, task.id] : current.filter(id => id !== task.id))} />
                 : column.key === '__categories' || isProfessionColumn(column) ? <TaskProfessionSelect task={task} workspace={workspace} setWorkspace={setWorkspace} canCreate={canCreate && canUpdate} canEditProject={canEditProject} disabled={!canUpdate} />
                 : column.key === '__completed' ? <input type="checkbox" aria-label={isCompleted(task) ? `שחזור ${task.title} לאזור הפעיל` : `סימון ${task.title} כבוצעה`} checked={isCompleted(task)} disabled={!canStatus} onChange={(e) => toggleTaskCompleted(task, e.target.checked)} />
-                : column.key === '__color' ? <label className="task-color-picker"><span className="color-dot" style={{ backgroundColor: taskColor(task.colorTag).hex }} /><select aria-label={`צבע קטלוג עבור ${task.title}`} disabled={!canUpdate} value={task.colorTag || ''} onChange={(e) => updateTask(task.id, { colorTag: e.target.value || undefined })}>{TASK_COLOR_OPTIONS.map((item) => <option key={item.id || 'none'} value={item.id}>{item.label}</option>)}</select></label>
+                : column.key === '__color' ? <label className="task-color-picker"><span className="color-dot" style={{ backgroundColor: taskColor(task.colorTag).hex }} /><TaskColorSelect label="צבע" ariaLabel={`צבע קטלוג עבור ${task.title}`} disabled={!canUpdate} value={task.colorTag || ''} onValueChange={value => updateTask(task.id, { colorTag: value || undefined })}/></label>
                 : column.key === '__project' ? <div className="task-project-cell"><CreatableSelect className="cell-input" label="פרויקט" ariaLabel={`פרויקט עבור ${task.title}`} disabled={!canUpdate} value={task.projectId || ''} onValueChange={value => changeTaskProject(task.id, value || undefined)} emptyOption={{ value: '', label: 'ללא פרויקט' }} options={workspace.projects.map(project => ({ value: project.id, label: `${project.name} — ${project.address || 'כתובת חסרה'}` }))} extraFields={[{ key: 'address', label: 'כתובת הפרויקט', required: true }]} onCreate={canCreateProjects && canUpdate ? (name, details) => { const id = uid('project'); setWorkspace(current => ({ ...current, projects: [...current.projects, { id, name, address: details.address.trim(), clientIds: [], status: 'בתכנון', progress: 0, createdAt: nowIso() }] })); return id } : undefined} />{task.projectId && onProject && <button type="button" className="text-button" onClick={() => onProject(task.projectId!)}>פתיחה</button>}</div>
                 : column.key === '__actions' ? (<div className="task-row-actions"><button type="button" className="secondary" onClick={() => setDetailsId(task.id)}>פרטי משימה ומייל</button><button className="secondary" onClick={() => setCommentTask(task)}>תגובות</button>{canUpdate && task.projectId && <button className="secondary" onClick={() => setContactTask(task)}>הקצאה לאיש קשר</button>}{canCreate && <button type="button" className="secondary task-action-btn" onClick={() => setCreatingFor({ parentId: task.id })}><Plus /> תת-משימה</button>}{canDelete && <DeleteButton message={`למחוק את המשימה "${task.title}" וכל תתי-המשימות שלה?`} onConfirm={() => removeTask(task.id)} />}</div>)
                 : column.key === 'title' ? <div><input className="cell-input task-title-input" disabled={!canUpdate} aria-label="שם משימה" style={{ paddingInlineStart: 8 + Math.min(depth, 8) * 22 }} value={task.title} onChange={(e) => updateTask(task.id, { title: e.target.value })} />{task.completedAt && <small className="task-completion-meta">הושלם: {dateLabel(task.completedAt)}{task.completedBy && ` · ${workspace.team.find(member => member.id === task.completedBy)?.name || 'משתתף חיצוני'}`}</small>}<TaskCommentPreview orgId={orgId} taskId={task.id} workspace={workspace} onOpen={() => setCommentTask(task)} />{task.sourceEmail && <small className="task-completion-meta">מקור Gmail: <bdi>{task.sourceEmail.messageId}</bdi></small>}</div>
                 : column.type === 'status' ? <CreatableSelect label="סטטוס" ariaLabel={`${column.label} עבור ${task.title}`} className="cell-input" disabled={!canStatus} value={fieldValue(task, column, workspace)} onValueChange={value => editCell(task, column, value)} options={textChoices(workspace.taskStatuses)} onCreate={canCreate && canUpdate ? (name) => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} />
-                : column.type === 'member' ? <select className="cell-input" disabled={!canUpdate} aria-label={`${column.label} עבור ${task.title}`} value={fieldValue(task, column, workspace)} onChange={(e) => editCell(task, column, e.target.value)}><option value="">לא משויך</option>{workspace.team.filter((member) => member.active).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}</select>
+                : column.type === 'member' ? <InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} className="cell-input" disabled={!canUpdate} ariaLabel={`${column.label} עבור ${task.title}`} value={fieldValue(task, column, workspace)} onValueChange={value => editCell(task, column, value)} />
                 : column.type === 'time' ? <input className="cell-input" type="time" disabled={!canUpdate} aria-label={`${column.label} עבור ${task.title}`} value={fieldValue(task, column, workspace)} onChange={event => editCell(task, column, event.target.value)} />
                 : column.options !== undefined ? <CreatableSelect label={column.label} ariaLabel={`${column.label} עבור ${task.title}`} className="cell-input" disabled={!canUpdate} value={fieldValue(task, column, workspace)} onValueChange={value => editCell(task, column, value)} emptyOption={{ value: '', label: 'ללא' }} options={textChoices(column.options)} onCreate={canCreate && canUpdate ? (name) => { setWorkspace(current => createColumnOption(current, column.id, name)); return name } : undefined} />
                 : column.type === 'date' ? <div className="task-deadline-cell"><input className="cell-input" disabled={!canUpdate} aria-label={`${column.label} עבור ${task.title}`} type="date" value={dateInput(fieldValue(task, column, workspace))} onChange={(e) => editCell(task, column, e.target.value)} />{column.key === 'dueDate' && <input type="time" className="cell-input" disabled={!canUpdate || !task.dueDate} aria-label={`שעת יעד עבור ${task.title}`} value={task.dueTime || ''} onChange={event => { try { updateTask(task.id, taskDeadlineFields(task.dueDate, event.target.value, task.dueTimeZone || workspace.settings.timeZone)) } catch (error) { setScheduleError((error as Error).message) } }} />}</div>
@@ -441,12 +438,12 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
         {selectedParent && <div className="task-parent-note full"><strong>תת-משימה של:</strong> {selectedParent.title}</div>}
         <Field label="שם המשימה"><input name="title" required autoFocus /></Field>
         {!projectId && !selectedParent && <BusinessRecordPicker kind="project" label="פרויקט" name="projectId" workspace={workspace} setWorkspace={setWorkspace} value={newProjectId || defaultProjectId} onChange={setNewProjectId} canCreate={canCreateProjects} />}
-        <Field label="אחראי פנימי"><select name="assigneeId"><option value="">לא משויך</option>{workspace.team.filter(member => member.active && !member.external).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></Field>
+        <Field label="אחראי פנימי"><InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="assigneeId" /></Field>
         <BusinessRecordPicker kind="contact" label="איש קשר חיצוני" name="externalContactId" workspace={workspace} setWorkspace={setWorkspace} projectId={projectId || newProjectId || defaultProjectId} value={newContactId} onChange={setNewContactId} canCreate={canCreateContacts} />
 
         <Field label="סטטוס"><CreatableSelect label="סטטוס" name="status" defaultValue={workspace.taskStatuses[0] || 'טרם התחיל'} options={textChoices(workspace.taskStatuses)} onCreate={canCreate && canUpdate ? (name) => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} /></Field>
         <Field label="עדיפות"><BusinessSelect family="priority" label="עדיפות" legacy={workspace.tasks.map(task => task.priority)} name="priority" defaultValue="רגילה" /></Field>
-        <Field label="צבע / קטלוג"><select name="colorTag" defaultValue=""><option value="">ללא צבע</option>{TASK_COLOR_OPTIONS.filter((item) => item.id).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+        <Field label="צבע / קטלוג"><TaskColorSelect label="צבע" name="colorTag" defaultValue=""/></Field>
         <Field label="תאריך תחילת משימה"><input name="startDate" type="date" /></Field>
         <Field label="שעה" hint="השעה חלה על תאריך ההתחלה, או הסיום / המעקב אם לא נקבעה התחלה"><input name="scheduledTime" type="time" /></Field>
         <Field label="תאריך סיום"><input name="dueDate" type="date" /></Field>

@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {resolve,join} from 'node:path'
+import {createServer} from 'vite'
+const {chromium}=createRequire(join(resolve(process.env.RAMENG_TEST_BROWSER_RUNTIME || 'artifacts/qa-runtime'),'package.json'))('playwright')
+const server=await createServer({configFile:'vite.config.ts',server:{host:'127.0.0.1',port:4189,strictPort:true}});await server.listen()
+const browser=await chromium.launch({headless:true,...(process.env.RAMENG_TEST_CHROMIUM?{executablePath:process.env.RAMENG_TEST_CHROMIUM}:{})})
+try{
+ const context=await browser.newContext();let syncs=0,mailReads=0
+ await context.route('**/*',route=>{
+  const url=new URL(route.request().url())
+  if(url.pathname==='/api/integrations/status')return route.fulfill({json:{google:{connected:true}}})
+  if(url.pathname==='/api/google/calendar/tasks/sync'){syncs++;return route.fulfill({json:{synced:true,updated:1,created:0,deleted:0,failed:0}})}
+  if(url.pathname.includes('/gmail/')){mailReads++;return route.fulfill({json:url.pathname.endsWith('/changes')?{historyId:'123',changed:true}:{unreadCount:8}})}
+  return url.origin==='http://127.0.0.1:4189'?route.continue():route.abort()
+ })
+ const page=await context.newPage();await page.clock.install();await page.goto('http://127.0.0.1:4189/tests/fixtures/mail-refresh.html?mode=calendar')
+ await page.locator('output').filter({hasText:'8:false'}).waitFor();const initialReads=mailReads
+ await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,1)
+ await page.getByRole('button',{name:'Change deadline time'}).click();await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,2)
+ await page.getByRole('button',{name:'Change timezone'}).click();await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,3)
+ assert.equal(mailReads,initialReads,'calendar changes must not force email refreshes')
+ console.log('PASS time-only and organization-timezone changes sync to Calendar without forcing Gmail reads')
+ await context.close()
+}finally{await browser.close();await server.close()}

@@ -7,11 +7,13 @@ import CreatableSelect, { textChoices } from './CreatableSelect'
 const BusinessContext = createContext<{
   options: BusinessOption[]; allowed: (family: BusinessFamily) => boolean
   canCreateRecord: (area: keyof PermissionMatrix) => boolean
+  canManageStaff: boolean
   create: (family: BusinessFamily, value: string) => Promise<string>
-}>({ options: [], allowed: () => false, canCreateRecord: () => false, create: async () => { throw new Error('יצירת אפשרויות דורשת חיבור לשרת') } })
+}>({ options: [], allowed: () => false, canCreateRecord: () => false, canManageStaff: false, create: async () => { throw new Error('יצירת אפשרויות דורשת חיבור לשרת') } })
 export const useRecordCreation = () => useContext(BusinessContext).canCreateRecord
+export const useBusinessOptions = () => useContext(BusinessContext)
 
-export function BusinessOptionsProvider({ orgId, permissions, children }: { orgId: string; permissions: PermissionMatrix; children: ReactNode }) {
+export function BusinessOptionsProvider({ orgId, permissions, canManageStaff = false, children }: { orgId: string; permissions: PermissionMatrix; canManageStaff?: boolean; children: ReactNode }) {
   const [options, setOptions] = useState<BusinessOption[]>([])
   useEffect(() => {
     let active = true
@@ -22,6 +24,7 @@ export function BusinessOptionsProvider({ orgId, permissions, children }: { orgI
     return () => { active = false; clearInterval(timer); window.removeEventListener('focus', refresh) }
   }, [orgId])
   return <BusinessContext.Provider value={{ options,
+    canManageStaff,
     canCreateRecord: area => permissions[area].view && permissions[area].create,
     allowed: family => { const access = permissions[businessFamilies[family].area]; return access.view && access.create && access.edit },
     create: async (family, value) => {
