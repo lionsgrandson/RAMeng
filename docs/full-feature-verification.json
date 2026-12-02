@@ -369,5 +369,26 @@
     },
     "unexpectedErrorsInObservedWindow": 0,
     "scope": "45-second sampled window, not all production traffic"
+  },
+  "githubDependabot": {
+    "checkedAt": "2026-12-02T19:46:13.100Z",
+    "openAlerts": 11,
+    "severities": {
+      "critical": 2,
+      "high": 2,
+      "medium": 5,
+      "low": 2
+    },
+    "openAlertsWithPatchedLockedVersions": 8,
+    "lockedVersions": {
+      "cross-spawn": "7.1.2",
+      "tar": "8.0.5",
+      "desktopFastUri": "3.1.9"
+    },
+    "remainingPackages": [
+      "glob",
+      "minimatch"
+    ],
+    "dismissedAlerts": 0
   }
 }

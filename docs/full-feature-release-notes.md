@@ -67,6 +67,8 @@ The connected Supabase MCP account and CLI profile cannot access this project (4
 
 Tooling security checks found recently published issues in `cross-spawn`, `tar` and `ws`. The lockfiles now use patched `cross-spawn` 7.1.2, `tar` 8.0.5 and Worker tooling `ws` 8.23.1. Archive create/extract/list with a Hebrew filename, Capacitor startup, Electron Builder startup, real workerd regression and deployments passed. All three audits pass the high-severity gate: root has two moderate tooling advisories, desktop has six moderate tooling advisories, and Worker has zero vulnerabilities. Those remaining glob/minimatch advisories require separately tested major tooling changes; they are not reported as resolved. See [cross-spawn advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [tar advisory](https://github.com/advisories/GHSA-mpg7-vg3p-wc3m) and [ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
 
+After the final push, [GitHub Dependabot](https://github.com/lionsgrandson/RAMeng/security/dependabot) still listed 11 open alerts: two critical, two high, five medium and two low. Eight refer to vulnerable ranges excluded by the committed `cross-spawn` 7.1.2, `tar` 8.0.5 and desktop `fast-uri` 3.1.9 versions. The three other open alerts concern glob/minimatch. No alert was dismissed to hide the discrepancy; the report distinguishes open GitHub alert state from the current lockfile audit results.
+
 ## Verification ledger
 
 The final machine-readable ledger is [full-feature-verification.json](full-feature-verification.json). Local browser counts below describe isolated fixtures unless explicitly identified as live; WebKit emulation is not a physical iPhone.
