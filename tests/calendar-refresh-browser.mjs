@@ -21,5 +21,12 @@ try{
  await page.getByRole('button',{name:'Change timezone'}).click();await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,3)
  assert.equal(mailReads,initialReads,'calendar changes must not force email refreshes')
  console.log('PASS time-only and organization-timezone changes sync to Calendar without forcing Gmail reads')
+ await page.getByRole('button',{name:'Refresh calendar',exact:true}).click();assert.equal(mailReads,initialReads)
+ await page.clock.fastForward(24*60*60*1000-60000)
+ const explicitRefresh=page.waitForRequest(request=>request.url().includes('/gmail/unread'))
+ await page.getByRole('button',{name:'Refresh Gmail',exact:true}).click();await explicitRefresh
+ await page.locator('output').filter({hasText:'8:false'}).waitFor();const beforeDaily=mailReads
+ await page.clock.runFor(61000);assert.equal(mailReads,beforeDaily,'daily Drive/Calendar updates must not bypass the Gmail due time')
+ console.log('PASS calendar actions and daily Drive notifications preserve the two-hour/manual Gmail cadence')
  await context.close()
 }finally{await browser.close();await server.close()}

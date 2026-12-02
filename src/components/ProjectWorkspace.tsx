@@ -252,7 +252,7 @@ function ProjectCalendar({ orgId, project, workspace, setWorkspace, canEdit }: {
       if(form.get('google')==='on') {
         try {
           await integrationsApi.createCalendarEvent({orgId,projectId:project.id,localEventId:item.id,requestKey:item.id,summary:item.title,start,end,description:item.notes,location:item.location})
-          setReminderNotice('האירוע נוצר בפרויקט וב-Google Calendar שלך.');window.dispatchEvent(new Event('rameng-google-synced'))
+          setReminderNotice('האירוע נוצר בפרויקט וב-Google Calendar שלך.');window.dispatchEvent(new Event('rameng-calendar-synced'))
         }catch(error){setError(`האירוע נשמר בפרויקט. Google Calendar לא עודכן: ${error instanceof Error?error.message:'שגיאה לא ידועה'}`)}
       }else setReminderNotice('האירוע נוצר בפרויקט.')
       setAddingEvent(false)

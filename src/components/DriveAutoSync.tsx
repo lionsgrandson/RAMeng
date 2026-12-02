@@ -4,7 +4,7 @@ import { reportAttachment, syncProjectFile } from '../lib/googleFiles'
 import type { Workspace } from '../types'
 
 export default function DriveAutoSync({ workspace, enabled, reportsAllowed, ready }: { workspace: Workspace; enabled: boolean; reportsAllowed: boolean; ready: boolean }) {
-  useEffect(() => { const timer = window.setInterval(() => window.dispatchEvent(new Event('rameng-google-synced')), 24 * 60 * 60 * 1000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => { const timer = window.setInterval(() => {window.dispatchEvent(new Event('rameng-drive-synced'));window.dispatchEvent(new Event('rameng-calendar-synced'))}, 24 * 60 * 60 * 1000); return () => window.clearInterval(timer) }, [])
   const [attempt, setAttempt] = useState(0); const [error, setError] = useState(''); const [busy, setBusy] = useState(false)
   const done = useRef(new Map<string, string>()); const snapshot = useRef(workspace); snapshot.current = workspace
   const running = useRef(false); const rerun = useRef(false)

@@ -232,7 +232,7 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
           await integrationsApi.linkCalendarProject({orgId,id:linkingEvent.googleEventId,projectId:linkProjectId})
           setPersonalEvents(current=>current.map(item=>item.googleEventId===linkingEvent.googleEventId?{...item,projectId:linkProjectId || undefined,googleProjectLinked:true}:item))
         }
-        setLinkingEvent(null);setMutationMessage('שיוך האירוע לפרויקט נשמר.');window.dispatchEvent(new Event('rameng-google-synced'))
+        setLinkingEvent(null);setMutationMessage('שיוך האירוע לפרויקט נשמר.');window.dispatchEvent(new Event('rameng-calendar-synced'))
       } catch(error){setError(error instanceof Error?error.message:'שמירת השיוך נכשלה')}
       finally{mutationLock.current=false;setMutationBusy(false)}
     }}>{error && <p role="alert" className="error-banner">{error}</p>}<p>{linkingEvent.title}</p><LinkedRecordSelect family="project" label="פרויקט לאירוע" workspace={workspace} setWorkspace={setWorkspace} value={linkProjectId} onValueChange={setLinkProjectId} emptyOption={{value:'',label:'ללא פרויקט'}} /><div className="form-actions"><button type="button" className="secondary" disabled={mutationBusy} onClick={()=>setLinkingEvent(null)}>ביטול</button><button className="primary" disabled={mutationBusy}>{mutationBusy?'שומר...':'שמירת שיוך'}</button></div></form></Modal>}

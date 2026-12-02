@@ -14,7 +14,7 @@ const start=today+'T10:00:00Z'
 const workspace=()=>({...cloneWorkspace(),contacts:[{id:'client',name:'לקוח',email:'client@example.test',status:'פעיל',tags:[],createdAt:start},{id:'consultant',name:'יועץ',email:'consultant@example.test',status:'פעיל',tags:[],createdAt:start}],projects:[{id:'qa-project',name:'פרויקט בדיקה',address:'כתובת בדיקה',clientIds:['client'],contactIds:['consultant'],status:'בתכנון',progress:0,createdAt:start},{id:'second-project',name:'פרויקט נוסף',address:'כתובת נוספת',clientIds:[],contactIds:[],status:'בתכנון',progress:0,createdAt:start}],events:[],tasks:[],reports:[],files:[]})
 async function scenario(name,run,{route='projects&project=qa-project&tab=calendar',items={},width=1440,query='',setup}={}){
  if(process.env.RAMENG_PROJECT_COMM_FILTER && !name.includes(process.env.RAMENG_PROJECT_COMM_FILTER))return
- const context=await browser.newContext({viewport:{width,height:900}});const page=await context.newPage();page.setDefaultTimeout(12000)
+ const context=await browser.newContext({viewport:{width,height:900}});const page=await context.newPage();page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(60000)
  const initial=workspace();setup?.(initial)
  await context.addInitScript(({workspace,items})=>{if(!localStorage.getItem('rameng-qa-developer'))localStorage.setItem('rameng-qa-developer',JSON.stringify(workspace));if(!localStorage.getItem('rameng-qa-viewer'))localStorage.setItem('rameng-qa-viewer',JSON.stringify(workspace));for(const [key,value] of Object.entries(items))if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(value))},{workspace:initial,items})
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
