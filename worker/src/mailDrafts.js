@@ -1,4 +1,4 @@
-import {readDraftRecord,seedDraftRecord,claimDraft,finishDraft,recentDrafts,providerDraftRecords,staleDraft} from './mailStore.js'
+import {readDraftRecord,seedDraftRecord,claimDraft,finishDraft,removeUncommittedDraft,recentDrafts,providerDraftRecords,providerDraftOwners,resolveDraftIdentity,rememberProviderDraft,staleDraft} from './mailStore.js'
 
 async function providerDraft(id,user,env,config,deps,full=true) {
  const response=await deps.googleFetch(env,config,user.id,`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(id)}?format=full`)
@@ -24,12 +24,12 @@ export async function handleDraftV2(request,env,config,deps) {
  const body=request.method==='GET'?{}:await request.json().catch(()=>{throw Object.assign(new Error('בקשת טיוטה אינה תקינה'),{status:400})})
  if(!body || typeof body!=='object' || Array.isArray(body))throw Object.assign(new Error('בקשת טיוטה אינה תקינה'),{status:400})
  if(body.ownerId && body.ownerId!==user.id)throw staleDraft()
- const context=request.method==='GET'?url.searchParams.get('key'):body.key
- const key=await deps.key(user.id,context)
- let row=await readDraftRecord(admin,user.id,key),loadedProvider=false
+ let context=request.method==='GET'?url.searchParams.get('key'):body.key
+ let key=await deps.key(user.id,context)
+ const providerId=request.method==='GET'?url.searchParams.get('draftId'):body.draftId
+ let row;({key,context,row}=await resolveDraftIdentity(admin,user.id,key,context,providerId));let loadedProvider=false
  if(!row) {
   const legacy=await deps.legacy(env,key)
-  const providerId=request.method==='GET'?url.searchParams.get('draftId'):body.draftId
   const data=legacy || (providerId && request.method==='GET'?await providerDraft(providerId,user,env,config,deps):null)
   loadedProvider=!!data && !legacy && !!providerId
   if(data){await seedDraftRecord(admin,user.id,key,context,data);row=await readDraftRecord(admin,user.id,key)}
@@ -50,10 +50,11 @@ export async function handleDraftV2(request,env,config,deps) {
  if(request.method==='DELETE') {
   try {
    const id=previous?.draftId || (context===`gmail:${body.draftId}`?body.draftId:'')
+   if(id && !previous?.draftId)await rememberProviderDraft(admin,user.id,id,key)
    if(id){const response=await deps.googleFetch(env,config,user.id,`https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(id)}`,{method:'DELETE'});if(!response.ok && response.status!==404)throw Object.assign(new Error('מחיקת הטיוטה ב-Gmail נכשלה. הטיוטה נשמרה.'),{status:response.status})}
    await finishDraft(admin,claimed,null)
    return deps.json(request,{ok:true,revision:claimed.revision})
-  }catch(error){await finishDraft(admin,claimed,previous);throw error}
+  }catch(error){if(!row && !previous)await removeUncommittedDraft(admin,claimed);else await finishDraft(admin,claimed,previous);throw error}
  }
  let saved
  try {
@@ -90,7 +91,7 @@ export async function handleDraftList(request,env,config,deps) {
    if(await readDraftRecord(admin,user.id,record.name))continue
    if(migrated>=2){pageComplete=false;break}
    const data=await deps.legacy(env,record.name)
-   if(data?.key && (!data.draftId || !(await providerDraftRecords(admin,user.id,[data.draftId])).length)){await seedDraftRecord(admin,user.id,record.name,data.key,data);migrated++}
+   if(data?.key && (!data.draftId || !(await providerDraftOwners(admin,user.id,[data.draftId])).length)){try{await seedDraftRecord(admin,user.id,record.name,data.key,data)}catch(error){if(error.category!=='stale_draft')throw error}migrated++}
   }
   legacyCursor=pageComplete?(page.list_complete?'':page.cursor || ''):(cursor || 'initial')
  }

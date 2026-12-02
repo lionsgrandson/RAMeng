@@ -17,6 +17,28 @@ export async function providerDraftRecords(admin,userId,ids) {
  if(result.error)throw unavailable()
  return result.data || []
 }
+export async function providerDraftOwners(admin,userId,ids) {
+ if(!ids.length)return []
+ const result=await admin.from('mail_draft_provider_owners').select('provider_id,draft_key').eq('user_id',userId).in('provider_id',ids)
+ if(result.error)throw unavailable()
+ return result.data || []
+}
+export async function resolveDraftIdentity(admin,userId,key,context,providerId) {
+ let row=await readDraftRecord(admin,userId,key)
+ if(!row && providerId){
+  const owner=await admin.from('mail_draft_provider_owners').select('draft_key').eq('user_id',userId).eq('provider_id',providerId).maybeSingle()
+  if(owner.error)throw unavailable()
+  if(owner.data){key=owner.data.draft_key;row=await readDraftRecord(admin,userId,key);if(!row)throw staleDraft();context=row.context;if(row.data && row.data.draftId!==providerId)throw staleDraft()}
+ }
+ return {key,context,row}
+}
+export async function rememberProviderDraft(admin,userId,providerId,key) {
+ const saved=await admin.from('mail_draft_provider_owners').upsert({user_id:userId,provider_id:providerId,draft_key:key},{onConflict:'user_id,provider_id',ignoreDuplicates:true})
+ if(saved.error)throw unavailable()
+ const owner=await admin.from('mail_draft_provider_owners').select('draft_key').eq('user_id',userId).eq('provider_id',providerId).maybeSingle()
+ if(owner.error)throw unavailable()
+ if(owner.data?.draft_key!==key)throw staleDraft()
+}
 export async function claimDraft(admin,userId,key,context,revision) {
  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 0)) throw staleDraft()
  const result = await admin.rpc('claim_mail_draft',{target_user:userId,target_key:key,target_context:context,expected_revision:revision ?? 0})
@@ -31,6 +53,11 @@ export async function finishDraft(admin,row,data) {
  if (result.error) throw unavailable()
  if (!result.data) throw staleDraft()
  return row.revision
+}
+export async function removeUncommittedDraft(admin,row) {
+ const result=await admin.from('mail_draft_records').delete().eq('user_id',row.user_id).eq('key',row.key).eq('revision',row.revision).select('key').maybeSingle()
+ if(result.error)throw unavailable()
+ if(!result.data)throw staleDraft()
 }
 export async function recentDrafts(admin,userId,offset=0,query='') {
  const result = await admin.rpc('list_mail_draft_summaries',{target_user:userId,search_term:query,offset_rows:offset})

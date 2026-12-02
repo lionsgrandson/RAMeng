@@ -8,10 +8,11 @@ const base='http://127.0.0.1:4188',results=[]
 const server=await createServer({configFile:'tests/qa.config.mjs',server:{host:'127.0.0.1',port:4188,strictPort:true}});await server.listen()
 const browser=await chromium.launch({headless:true,...(process.env.RAMENG_TEST_CHROMIUM?{executablePath:process.env.RAMENG_TEST_CHROMIUM}:{})})
 const draft={key:'compose:full-audit:new',to:'qa@example.test',subject:'טיוטת בדיקה',body:'תוכן מקורי',html:'<p>תוכן מקורי</p>',attachments:[],draftId:'qa-draft',synced:true,revision:0}
-async function scenario(name,run,{width=1440,drafts=false,query=''}={}){
+async function scenario(name,run,{width=1440,drafts=false,query='',pages}={}){
  const context=await browser.newContext({viewport:{width,height:900}});const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(60000)
  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
  if(drafts)await context.addInitScript(draft=>{if(!localStorage.getItem('qa-audit-seeded')){localStorage.setItem('qa-draft:'+draft.key,JSON.stringify(draft));localStorage.setItem('qa-audit-seeded','1')}},draft)
+ if(pages)await context.addInitScript(pages=>localStorage.setItem('qa-draft-pages',JSON.stringify(pages)),pages)
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
  try{await page.goto(`${base}/${query}#app?page=${drafts?'inbox':'tasks'}`);await page.locator('.topbar').waitFor();if(drafts)await page.getByRole('button',{name:'טיוטות',exact:true}).click();await run(page,context);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error),errors});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/full-feature-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
 }
@@ -74,6 +75,13 @@ try{
   assert.equal(await page.getByRole('button',{name:'משימה חדשה',exact:true}).count(),0)
   assert.equal(await page.locator('select option').filter({hasText:'+ הוספת פריט חדש'}).count(),0)
  },{query:'?qaRole=viewer'})
+ const draftRow=(id,draftKey='gmail:'+id,subject=id)=>({id,threadId:id,draftId:id,draftKey,revision:0,subject,to:'qa@example.test',from:'qa@example.test',date:'2026-12-01T10:00:00Z',snippet:'',unread:false})
+ await scenario('draft pagination survives legacy continuation and replaces a migrated provider alias',async page=>{
+  await page.getByText('one',{exact:true}).waitFor();await page.getByRole('button',{name:'טיוטות נוספות',exact:true}).click();await page.getByText('two',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'טעינת טיוטות ישנות נוספות',exact:true}).click();await page.getByText('Canonical one',{exact:true}).waitFor();assert.equal(await page.locator('.draft-row').count(),2)
+  await page.getByRole('button',{name:'טיוטות נוספות',exact:true}).click();await page.getByText('three',{exact:true}).waitFor();assert.equal(await page.locator('.draft-row').count(),3)
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-draft-request')).pageToken),'third')
+ },{drafts:true,pages:{first:{messages:[draftRow('one')],nextPageToken:'next',legacyCursor:'old'},'gmail:next':{messages:[draftRow('two')],nextPageToken:'third',legacyCursor:''},'legacy:old':{messages:[draftRow('one','canonical:one','Canonical one')],nextPageToken:'next',legacyCursor:''},'gmail:third':{messages:[draftRow('three')],nextPageToken:''}}})
  await scenario('table width visibility and compact density can be adjusted directly from the task page',async page=>{
   await page.getByRole('button',{name:'התאמת טבלת משימות',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'התאמת טבלת משימות',exact:true})

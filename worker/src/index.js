@@ -1,6 +1,6 @@
 import { upstreamFetch, upstreamJson, gmailUnreadResponse } from './upstream.js'
 import {handleDraftV2,handleDraftList} from './mailDrafts.js'
-import {readDraftRecord,claimDraft,finishDraft,beginSend,finishSend,staleDraft} from './mailStore.js'
+import {resolveDraftIdentity,claimDraft,finishDraft,beginSend,finishSend,staleDraft} from './mailStore.js'
 import { mailRecipients } from '../../shared/mailRecipients.js'
 import { runTaskDeliveries } from './taskDelivery.js'
 import { mailRewriteConfig, rewriteMail } from './mailRewrite.js'
@@ -1016,7 +1016,9 @@ async function handleGmailSend(request, env, config) {
   let providerStarted=false
   try {
     if(!body.draftKey || !Number.isSafeInteger(body.draftRevision) || body.draftRevision<0)throw staleDraft()
-    draft=await claimDraft(admin,user.id,await draftKey(user.id,body.draftKey),body.draftKey,body.draftRevision)
+    const identity=await resolveDraftIdentity(admin,user.id,await draftKey(user.id,body.draftKey),body.draftKey,body.draftId)
+    draft=await claimDraft(admin,user.id,identity.key,identity.context,body.draftRevision)
+    body.draftKey=identity.context
     providerStarted=true
     const response=await executeGmailSend(request,env,config,body,user)
     const result=await response.clone().json()

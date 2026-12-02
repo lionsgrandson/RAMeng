@@ -33,7 +33,8 @@ if(process.argv[2]==='backup'){
  assert.deepEqual(new Map(after.users.map(user=>[user.id,hash(identity(user))])),new Map(before.users.map(user=>[user.id,hash(identity(user))])),'Existing identity/profile fingerprints changed')
  const results=[]
  for(const table of tableNames){after.tables[table]=await rows(table);const unchanged=hash(after.tables[table].map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))))===hash(before.tables[table].map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));results.push({table,before:before.tables[table].length,after:after.tables[table].length,unchanged});assert.ok(unchanged,`Existing table changed: ${table}`)}
- await writePrivate('after',after);await writeFile('artifacts/audit/full-feature-integrity.json',JSON.stringify({checkedAt:after.createdAt,existingUsers:after.users.length,identitiesUnchanged:true,results},null,2));console.log('PASS existing identities/profiles and all '+tableNames.length+' table snapshots unchanged')
+ after.newMailbox={};for(const table of ['mail_draft_records','mail_send_operations','mail_draft_provider_owners'])after.newMailbox[table]=await rows(table)
+ await writePrivate('after',after);await writeFile('artifacts/audit/full-feature-integrity.json',JSON.stringify({checkedAt:after.createdAt,existingUsers:after.users.length,identitiesUnchanged:true,results,newMailboxBackupCounts:Object.fromEntries(Object.entries(after.newMailbox).map(([table,data])=>[table,data.length]))},null,2));console.log('PASS existing identities/profiles and all '+tableNames.length+' table snapshots unchanged; encrypted new mailbox state captured')
 }else if(process.argv[2]==='qa'){
  const origin=process.env.RAMENG_AUDIT_ORIGIN || 'https://staging-rameng-crm.rameng-crm-worker.workers.dev'
  assert.match(origin,/^https:\/\/(?:staging-)?rameng-crm\.rameng-crm-worker\.workers\.dev$/)
@@ -60,6 +61,7 @@ if(process.argv[2]==='backup'){
   await checked('live private mailbox tables and claim RPC deny authenticated client access',async()=>{
    assert.ok((await qa.client.from('mail_draft_records').select('*')).error)
    assert.ok((await qa.client.from('mail_send_operations').select('*')).error)
+   assert.ok((await qa.client.from('mail_draft_provider_owners').select('*')).error)
    assert.ok((await qa.client.rpc('claim_mail_draft',{target_user:qa.id,target_key:'forbidden',target_context:'forbidden',expected_revision:0})).error)
   })
   await checked('live custom color persists, deduplicates and denies viewer creation',async()=>{
@@ -93,6 +95,16 @@ if(process.argv[2]==='backup'){
    const removed=await qa.call('/api/google/gmail/draft-v2','DELETE',{key,revision:savedRevision});assert.equal(removed.status,200)
    const stale=await qa.call('/api/google/gmail/draft-v2','PUT',{...payload,revision:savedRevision});assert.equal(stale.status,409)
    const reloaded=await (await qa.call('/api/google/gmail/draft-v2?key='+encodeURIComponent(key))).json();assert.equal(reloaded.draft,null);assert.ok(reloaded.revision>savedRevision)
+  })
+  await checked('live retired provider identity survives deletion and blocks a stale list alias',async()=>{
+   const canonical=`compose:qa-provider:${runId}`,provider=`qa-provider-${runId}`,storedKey=`mail-draft:${qa.id}:${createHash('sha256').update(canonical).digest('hex')}`
+   assert.equal((await admin.from('mail_draft_records').insert({user_id:qa.id,key:storedKey,context:canonical,revision:1,data:{...payload,key:canonical,draftId:provider,synced:false}})).error,null)
+   const address='/api/google/gmail/draft-v2?key='+encodeURIComponent('gmail:'+provider)+'&draftId='+encodeURIComponent(provider)
+   const restored=await qa.call(address);assert.equal(restored.status,200);assert.equal((await restored.json()).draft.key,canonical)
+   assert.equal((await admin.from('mail_draft_records').update({data:null,revision:2}).eq('user_id',qa.id).eq('key',storedKey)).error,null)
+   const removed=await qa.call(address);assert.equal(removed.status,200);assert.equal((await removed.json()).draft,null)
+   const stale=await qa.call('/api/google/gmail/draft-v2','PUT',{...payload,key:'gmail:'+provider,draftId:provider,revision:1});assert.equal(stale.status,409)
+   const rows=await admin.from('mail_draft_records').select('key').eq('user_id',qa.id).eq('context','gmail:'+provider);assert.equal(rows.error,null);assert.equal(rows.data.length,0)
   })
   if(process.env.RAMENG_AUDIT_BROWSER==='true')await (await import('../tests/full-feature-live-ui.mjs')).liveFeatureBrowser({origin,qa,orgId,checked})
   if(process.env.RAMENG_AUDIT_REWRITE==='true'){

@@ -5,6 +5,7 @@ import type {Workspace} from '../types'
 import {MailComposer} from './GoogleCommunication'
 import DeleteButton from './RecordDelete'
 import {dateTimeLabel} from './common'
+import {mergeMailDraftRows} from '../../shared/mailDraftRows.js'
 
 type DraftRow=GmailApiMessage & {draftKey:string;draftId?:string;revision:number}
 export default function MailDraftFolder({workspace,canEdit}:{workspace:Workspace;canEdit:boolean}) {
@@ -13,7 +14,7 @@ export default function MailDraftFolder({workspace,canEdit}:{workspace:Workspace
  const [localOffset,setLocalOffset]=useState<number|null>(null),[legacyCursor,setLegacyCursor]=useState('')
  const refresh=async(more=false,offset=0,migrate='')=>{
   const version=++generation.current;nextAt.current=Date.now()+MAIL_REFRESH_INTERVAL_MS;setBusy(true);setError('')
-  try{const result=await integrationsApi.mailDrafts(more?pageToken:'',query,offset,migrate);if(version!==generation.current)return;setRows(current=>more||offset>0||migrate?[...current,...result.messages.filter(row=>!current.some(item=>item.draftKey===row.draftKey))]:result.messages);setPageToken(result.nextPageToken);setLocalOffset(result.nextLocalOffset ?? null);setLegacyCursor(result.legacyCursor || '');setError(result.warning || '')}catch(error){if(version===generation.current)setError((error as Error).message)}finally{if(version===generation.current)setBusy(false)}
+  try{const result=await integrationsApi.mailDrafts(more?pageToken:'',query,offset,migrate);if(version!==generation.current)return;setRows(current=>more||offset>0||migrate?mergeMailDraftRows(current,result.messages):mergeMailDraftRows([],result.messages));if(!migrate&&offset===0)setPageToken(result.nextPageToken);if(!more){setLocalOffset(result.nextLocalOffset ?? null);setLegacyCursor(result.legacyCursor || '')}setError(result.warning || '')}catch(error){if(version===generation.current)setError((error as Error).message)}finally{if(version===generation.current)setBusy(false)}
  }
  const currentRefresh=useRef(refresh);currentRefresh.current=refresh
  useEffect(()=>{const timer=window.setTimeout(()=>setQuery(search.trim()),400);return()=>clearTimeout(timer)},[search])

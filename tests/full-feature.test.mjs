@@ -4,21 +4,23 @@ import worker from '../worker/src/index.js'
 import {handleDraftV2,handleDraftList} from '../worker/src/mailDrafts.js'
 import {beginSend,finishSend} from '../worker/src/mailStore.js'
 import {googleReadHash} from '../worker/src/googleSync.js'
+import {mergeMailDraftRows} from '../shared/mailDraftRows.js'
 
 function memoryDatabase() {
- const tables={mail_draft_records:[],mail_send_operations:[]}
+ const tables={mail_draft_records:[],mail_send_operations:[],mail_draft_provider_owners:[]}
  function from(table) {
   let filters=[],operation='read',values,ignore=false,single=false,projection=''
-  const q={select(columns=''){projection=columns;return q},eq(key,value){filters.push(row=>row[key]===value);return q},in(key,values){filters.push(row=>values.includes(row[key]));return q},not(key,_operator,value){filters.push(row=>row[key]!==value);return q},order(){return q},limit(){return q},maybeSingle(){single=true;return q},insert(value){operation='insert';values=value;return q},upsert(value){operation='insert';values=value;ignore=true;return q},update(value){operation='update';values=value;return q},then(resolve,reject){
+  const q={select(columns=''){projection=columns;return q},eq(key,value){filters.push(row=>row[key]===value);return q},in(key,values){filters.push(row=>values.includes(row[key]));return q},not(key,_operator,value){filters.push(row=>row[key]!==value);return q},order(){return q},limit(){return q},maybeSingle(){single=true;return q},insert(value){operation='insert';values=value;return q},upsert(value){operation='insert';values=value;ignore=true;return q},update(value){operation='update';values=value;return q},delete(){operation='delete';return q},then(resolve,reject){
    try{
     let rows=tables[table].filter(row=>filters.every(filter=>filter(row)))
     if(operation==='insert'){
-     const duplicate=tables[table].some(row=>row.user_id===values.user_id && (table==='mail_draft_records'?row.key===values.key:row.request_key===values.request_key))
+     const duplicate=tables[table].some(row=>row.user_id===values.user_id && (table==='mail_draft_records'?row.key===values.key:table==='mail_draft_provider_owners'?row.provider_id===values.provider_id:row.request_key===values.request_key))
      if(duplicate&&!ignore)return Promise.resolve({error:{code:'23505'},data:null}).then(resolve,reject)
-     if(!duplicate)tables[table].push({...values,revision:values.revision || 0})
+     if(!duplicate){tables[table].push({...values,provider_id:table==='mail_draft_records'?values.data?.draftId:values.provider_id,revision:values.revision || 0});if(table==='mail_draft_records'&&values.data?.draftId)tables.mail_draft_provider_owners.push({user_id:values.user_id,provider_id:values.data.draftId,draft_key:values.key})}
      rows=[]
     }
-    if(operation==='update')for(const row of rows)Object.assign(row,values)
+    if(operation==='update')for(const row of rows){Object.assign(row,values);if('data' in values){row.provider_id=values.data?.draftId;if(row.provider_id&&!tables.mail_draft_provider_owners.some(owner=>owner.user_id===row.user_id&&owner.provider_id===row.provider_id))tables.mail_draft_provider_owners.push({user_id:row.user_id,provider_id:row.provider_id,draft_key:row.key})}}
+    if(operation==='delete')for(const row of rows){tables[table].splice(tables[table].indexOf(row),1);if(table==='mail_draft_records')tables.mail_draft_provider_owners=tables.mail_draft_provider_owners.filter(owner=>owner.user_id!==row.user_id||owner.draft_key!==row.key)}
     if(projection.includes('draftId:data'))rows=rows.map(row=>({...row,...row.data}))
     return Promise.resolve({error:null,data:single?rows[0] || null:rows.map(row=>({...row}))}).then(resolve,reject)
    }catch(error){return Promise.reject(error).then(resolve,reject)}
@@ -30,7 +32,8 @@ function memoryDatabase() {
 }
 function draftFixture({record,providerStatus=200,providerFailure=false,denied=false}={}) {
  const {admin,tables}=memoryDatabase(),calls=[]
- if(record)tables.mail_draft_records.push({user_id:'owner',key:'key:context',context:'context',revision:0,data:null,...record})
+ if(record)tables.mail_draft_records.push({user_id:'owner',key:'key:context',context:'context',revision:0,data:null,...record,provider_id:record.data?.draftId})
+ if(record?.data?.draftId)tables.mail_draft_provider_owners.push({user_id:'owner',provider_id:record.data.draftId,draft_key:'key:context'})
  const deps={requireUser:async()=>{if(denied)throw Object.assign(Error('Denied'),{status:403});return {id:'owner'}},admin:()=>admin,key:async(_user,context)=>`key:${context}`,legacy:async()=>null,json:(_request,body)=>Response.json(body),cleanHtml:value=>value,attachments:value=>value || [],build:async value=>({raw:JSON.stringify(value)}),normalize:message=>({...message,attachments:[]}),googleFetch:async(_env,_config,_user,url,init={})=>{calls.push({url,init});if(providerFailure)throw Error('Network interrupted');return init.method==='DELETE'?new Response(null,{status:providerStatus}):Response.json({id:'provider-draft',message:{id:'message',threadId:'thread',subject:'Provider draft',payload:{headers:[]}}},{status:providerStatus})}}
  const env={CONFIG:{put:async()=>{}}}
  const request=(method,body={})=>new Request('https://qa.test/api/google/gmail/draft-v2?key=context',{method,headers:{'content-type':'application/json'},...(method==='GET'?{}:{body:JSON.stringify({key:'context',...body})})})
@@ -112,6 +115,45 @@ test('a disappeared or temporarily unavailable Gmail draft does not discard succ
  const result=await (await handleDraftList(new Request('https://qa.test/api/google/gmail/drafts'),f.env,{},f.deps)).json()
  assert.equal(result.messages.length,1);assert.equal(result.messages[0].draftId,'good');assert.equal(result.nextPageToken,'next');assert.match(result.warning,/1 טיוטות/)
 })
+test('mailbox page merges replace canonical provider aliases without dropping loaded pages or duplicating rows',()=>{
+ const rows=mergeMailDraftRows([{draftId:'one',draftKey:'gmail:one'},{draftId:'two',draftKey:'gmail:two'}],[{draftId:'one',draftKey:'legacy:canonical'},{draftKey:'local:three'}])
+ assert.deepEqual(rows.map(row=>row.draftKey),['legacy:canonical','gmail:two','local:three'])
+ assert.equal(mergeMailDraftRows(rows,[{draftId:'one',draftKey:'legacy:canonical'}]).length,3)
+})
+test('a pre-migration Gmail context resolves to the existing canonical record for reads, saves and discard',async()=>{
+ const f=draftFixture({record:{data:{draftId:'provider-draft',subject:'Canonical',synced:false}}})
+ const get=await handleDraftV2(new Request('https://qa.test/api/google/gmail/draft-v2?key=gmail:provider-draft&draftId=provider-draft'),f.env,{},f.deps)
+ assert.equal((await get.json()).draft.key,'context')
+ await f.run('PUT',{key:'gmail:provider-draft',draftId:'provider-draft',revision:0,to:'qa@example.test',subject:'Updated',body:'keep'})
+ assert.equal(f.tables.mail_draft_records.length,1);assert.equal(f.tables.mail_draft_records[0].data.key,'context')
+ await f.run('DELETE',{key:'gmail:provider-draft',draftId:'provider-draft',revision:1})
+ assert.equal(f.tables.mail_draft_records.length,1);assert.equal(f.tables.mail_draft_records[0].data,null)
+ await assert.rejects(f.run('PUT',{key:'gmail:provider-draft',draftId:'provider-draft',revision:0,subject:'stale alias',body:'must not return'}),{category:'stale_draft'})
+ assert.equal(f.tables.mail_draft_records.length,1)
+})
+test('discarding an unopened Gmail-only draft also retains its provider identity tombstone',async()=>{
+ const f=draftFixture()
+ await f.run('DELETE',{key:'gmail:provider-draft',draftId:'provider-draft',revision:0})
+ assert.equal(f.tables.mail_draft_provider_owners.length,1);assert.equal(f.tables.mail_draft_records[0].data,null)
+ await assert.rejects(f.run('PUT',{key:'another-context',draftId:'provider-draft',revision:0,subject:'stale',body:'must not reappear'}),{category:'stale_draft'})
+ assert.equal(f.tables.mail_draft_records.length,1)
+})
+test('legacy aliases of retired provider identities are skipped without breaking or resurrecting the draft list',async()=>{
+ const f=draftFixture({record:{data:null,revision:2}})
+ f.tables.mail_draft_provider_owners.push({user_id:'owner',provider_id:'retired',draft_key:'key:context'})
+ f.env.CONFIG.list=async()=>({keys:[{name:'mail-draft:owner:'+('a'.repeat(64))}],list_complete:true})
+ f.deps.legacy=async()=>({key:'legacy-alias',draftId:'retired'})
+ const response=await handleDraftList(new Request('https://qa.test/api/google/gmail/drafts'),f.env,{},f.deps)
+ assert.equal(response.status,200);assert.equal((await response.json()).messages.length,0);assert.equal(f.tables.mail_draft_records.length,1)
+})
+test('failed deletion of an unopened Gmail draft does not leave a false tombstone that hides its contents',async()=>{
+ const f=draftFixture({providerStatus:503})
+ await assert.rejects(f.run('DELETE',{key:'gmail:provider-draft',draftId:'provider-draft',revision:0}),{status:503})
+ assert.equal(f.tables.mail_draft_records.length,0);assert.equal(f.tables.mail_draft_provider_owners.length,0)
+ f.deps.googleFetch=async()=>Response.json({id:'provider-draft',message:{id:'message',subject:'Recovered draft',payload:{headers:[]}}})
+ const response=await handleDraftV2(new Request('https://qa.test/api/google/gmail/draft-v2?key=gmail:provider-draft&draftId=provider-draft'),f.env,{},f.deps)
+ assert.equal((await response.json()).draft.subject,'Recovered draft')
+})
 test('duplicate send keys are claimed atomically and successful receipts are replayed without another send',async()=>{
  const {admin}=memoryDatabase(),key=crypto.randomUUID()
  const first=await beginSend(admin,'owner',key,'hash')
@@ -165,7 +207,7 @@ async function sendFixture(t,{ambiguous=false}={}){
    const response=await query
    return Response.json(response.error?response.error:response.data,{status:response.error?409:200})
   }
-  assert.match(address.pathname,/messages\/send$/);sends++
+  assert.match(address.pathname,/(messages|drafts)\/send$/);sends++
   if(ambiguous)throw Error('Connection closed after provider accepted request')
   return Response.json({id:'sent',threadId:'thread'})
  })
@@ -185,6 +227,12 @@ test('the actual send endpoint holds an ambiguous outcome across retries without
  const first=await f.send();assert.equal(first.status,409);assert.equal((await first.json()).category,'send_uncertain')
  assert.equal(f.tables.mail_send_operations[0].state,'uncertain');assert.equal((await f.send()).status,409);assert.equal(f.sends(),1)
  assert.equal(f.tables.mail_draft_records[0].data.body,'Original')
+})
+test('sending from an older Gmail list context claims and retires the canonical draft only once',async t=>{
+ const f=await sendFixture(t);const row=f.tables.mail_draft_records[0];row.data.draftId='provider';row.provider_id='provider';f.tables.mail_draft_provider_owners.push({user_id:'owner',provider_id:'provider',draft_key:f.key})
+ const patch={draftKey:'gmail:provider',draftId:'provider'}
+ assert.equal((await f.send(patch)).status,200);assert.equal((await f.send(patch)).status,200);assert.equal(f.sends(),1)
+ assert.equal(f.tables.mail_draft_records.length,1);assert.equal(f.tables.mail_draft_records[0].data,null)
 })
 test('a retired legacy composer cannot bypass the new draft protocol when sending',async t=>{
  const f=await sendFixture(t);f.values.set(f.key+':retired','1')
