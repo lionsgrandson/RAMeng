@@ -78,7 +78,7 @@ export async function runConcurrencyChecks(database) {
       await mailA.query("select public.claim_mail_draft($1,'qa-concurrent-draft','qa:concurrency',0)",[manager])
       const stale=mailB.query("select public.claim_mail_draft($1,'qa-concurrent-draft','qa:concurrency',0)",[manager]).then(()=>({ok:true}),error=>({error}))
       await waitForLock(mailBPid);await mailA.query('commit')
-      assert.equal((await stale).error?.code,'40001')
+      assert.equal((await stale).error?.code,'PT409')
       const sendSql="insert into public.mail_send_operations(user_id,request_key,request_hash,state) values($1,'fd000000-0000-0000-0000-000000000001','same-hash','sending')"
       const sends=await Promise.allSettled([mailA.query(sendSql,[manager]),mailB.query(sendSql,[manager])])
       assert.equal(sends.filter(result=>result.status==='fulfilled').length,1)

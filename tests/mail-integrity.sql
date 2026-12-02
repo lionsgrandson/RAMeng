@@ -5,14 +5,14 @@ insert into public.memberships(org_id,user_id,role) values('fb000000-0000-0000-0
 set local role service_role;
 select public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',0);
 do $$begin
- begin perform public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',0);raise exception 'Stale save succeeded';exception when serialization_failure then null;end;
- begin perform public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',1);raise exception 'Concurrent save succeeded';exception when lock_not_available then null;end;
+ begin perform public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',0);raise exception 'Stale save succeeded';exception when sqlstate 'PT409' then null;end;
+ begin perform public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',1);raise exception 'Concurrent save succeeded';exception when sqlstate 'PT409' then null;end;
 end$$;
 update public.mail_draft_records set busy_until=null,data='{"subject":"keep","draftId":"one"}' where key='draft';
 select public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',1);
 update public.mail_draft_records set data=null,busy_until=null where key='draft';
 do $$begin
- begin perform public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',1);raise exception 'Deleted draft recreated';exception when serialization_failure then null;end;
+ begin perform public.claim_mail_draft('fa000000-0000-0000-0000-000000000001','draft','compose:qa',1);raise exception 'Deleted draft recreated';exception when sqlstate 'PT409' then null;end;
  if (select revision from public.mail_draft_records where key='draft')<>2 then raise exception 'Tombstone lost';end if;
 end$$;
 -- A newly loaded editor can intentionally start fresh after observing deletion.

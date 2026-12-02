@@ -25,7 +25,7 @@ function memoryDatabase() {
   }}
   return q
  }
- const admin={from,async rpc(name,args){if(name==='list_mail_draft_summaries')return {data:tables.mail_draft_records.filter(row=>row.user_id===args.target_user&&row.data).map(row=>({...row,...row.data})).slice(args.offset_rows,args.offset_rows+101)};let row=tables.mail_draft_records.find(row=>row.user_id===args.target_user&&row.key===args.target_key);if(!row){row={user_id:args.target_user,key:args.target_key,context:args.target_context,revision:0,data:null};tables.mail_draft_records.push(row)};if(row.revision!==args.expected_revision)return {error:{code:'40001'}};if(row.busy_until>Date.now())return {error:{code:'55P03'}};row.revision++;row.busy_until=Date.now()+90000;return {data:{...row}}}}
+ const admin={from,async rpc(name,args){if(name==='list_mail_draft_summaries')return {data:tables.mail_draft_records.filter(row=>row.user_id===args.target_user&&row.data).map(row=>({...row,...row.data})).slice(args.offset_rows,args.offset_rows+101)};let row=tables.mail_draft_records.find(row=>row.user_id===args.target_user&&row.key===args.target_key);if(!row){row={user_id:args.target_user,key:args.target_key,context:args.target_context,revision:0,data:null};tables.mail_draft_records.push(row)};if(row.revision!==args.expected_revision)return {error:{code:'PT409'}};if(row.busy_until>Date.now())return {error:{code:'PT409'}};row.revision++;row.busy_until=Date.now()+90000;return {data:{...row}}}}
  return {admin,tables}
 }
 function draftFixture({record,providerStatus=200,providerFailure=false,denied=false}={}) {

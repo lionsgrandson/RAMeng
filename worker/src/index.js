@@ -117,6 +117,7 @@ function supabaseAdmin(env, config) {
   if (!config.supabaseUrl) throw Object.assign(new Error('השירות אינו זמין כרגע.'), { status: 503 })
   return createClient(config.supabaseUrl, secret, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: {fetch:(url,init={})=>upstreamFetch('supabase_database',url,{...init,signal:AbortSignal.timeout(20000)})},
   })
 }
 

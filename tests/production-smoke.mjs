@@ -46,6 +46,10 @@ await check('runtime configuration targets RAMENG without privileged credential 
   verify(config)
 })
 for (const [path, method, body] of [
+  ['/api/google/gmail/drafts', 'GET'],
+  ['/api/google/gmail/draft-v2?key=rameng-smoke-missing', 'GET'],
+  ['/api/google/gmail/draft-v2', 'PUT', {key:'rameng-smoke-missing'}],
+  ['/api/google/gmail/draft-v2', 'DELETE', {key:'rameng-smoke-missing'}],
   ['/api/google/gmail/thread?threadId=rameng-smoke-missing', 'GET'],
   ['/api/google/gmail/attachment?messageId=rameng-smoke-missing&partId=1', 'GET'],
   ['/api/application-errors', 'POST', {orgId:'rameng-smoke-missing',operation:'unused',message:'unused'}],

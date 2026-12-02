@@ -21,7 +21,7 @@ export async function claimDraft(admin,userId,key,context,revision) {
  if (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 0)) throw staleDraft()
  const result = await admin.rpc('claim_mail_draft',{target_user:userId,target_key:key,target_context:context,expected_revision:revision ?? 0})
  if (result.error) {
-  if (['40001','55P03'].includes(result.error.code)) throw staleDraft()
+  if (['PT409','40001','55P03'].includes(result.error.code)) throw staleDraft()
   throw unavailable()
  }
  return result.data

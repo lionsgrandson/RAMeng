@@ -9,7 +9,8 @@ import {dpapi} from './import-original-contacts.mjs'
 const directory=join(process.env.USERPROFILE,'.codex-clean-test','backups','rameng-full-audit-20261201')
 const connection=JSON.parse((await dpapi('decrypt',await readFile(join(process.env.USERPROFILE,'.codex-clean-test','backups','rameng-feedback-20261124','target-ramcrm','connection.private.json.dpapi')))).toString())
 assert.equal(connection.projectId,'evnlggpetexwpnjxtxya')
-const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}
+const boundedFetch=(url,init={})=>fetch(url,{...init,signal:AbortSignal.timeout(45000)})
+const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:boundedFetch}}
 const admin=createClient(connection.url,connection.secretKey,options)
 const canonical=value=>value&&typeof value==='object'?Array.isArray(value)?value.map(canonical):Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value
 const hash=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex')
@@ -50,7 +51,7 @@ if(process.argv[2]==='backup'){
    const id=createdUser.data.user.id;created.push({id,email});assert.equal((await admin.from('memberships').insert({org_id:orgId,user_id:id,role})).error,null)
    const client=createClient(connection.url,connection.publishableKey,options);clients.push(client);const login=await client.auth.signInWithPassword({email,password});assert.equal(login.error,null)
    const headers={authorization:`Bearer ${login.data.session.access_token}`,'x-rameng-org':orgId,'content-type':'application/json'}
-   people[role]={id,client,call:async(path,method='GET',body)=>fetch(origin+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})})}
+   people[role]={id,email,password,client,call:async(path,method='GET',body)=>boundedFetch(origin+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})})}
   }
   const qa=people.admin,viewer=people.viewer,key=`compose:qa-full:${runId}`,requestKey=randomUUID()
   await checked('live private mailbox tables and claim RPC deny authenticated client access',async()=>{
@@ -90,6 +91,7 @@ if(process.argv[2]==='backup'){
    const stale=await qa.call('/api/google/gmail/draft-v2','PUT',{...payload,revision:savedRevision});assert.equal(stale.status,409)
    const reloaded=await (await qa.call('/api/google/gmail/draft-v2?key='+encodeURIComponent(key))).json();assert.equal(reloaded.draft,null);assert.ok(reloaded.revision>savedRevision)
   })
+  if(process.env.RAMENG_AUDIT_BROWSER==='true')await (await import('../tests/full-feature-live-ui.mjs')).liveFeatureBrowser({origin,qa,orgId,checked})
  }finally{
   // Delete only the random QA identities just created, never a pre-existing user.
   for(const client of clients)await client.auth.signOut().catch(()=>{})

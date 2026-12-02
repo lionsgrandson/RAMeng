@@ -976,4 +976,3 @@ If a provider, physical device or agreed specification is unavailable, record BL
 **Failure indicators:** Version mismatch, fixtures in production, failed build deployed, wrong backend, raw logs/credentials published, or rollback resets client data.
 
 **Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
-
