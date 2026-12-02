@@ -452,7 +452,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} value={task.assigneeId || ''} onValueChange={value => patchTask(task.id, { assigneeId: value || undefined })} />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -465,7 +465,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<TaskColorSelect label=\"צבע\" value={task.colorTag || ''} onValueChange={value => patchTask(task.id, { colorTag: value || undefined })}/>",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "durable named color registry; permission gated"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -556,7 +556,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name=\"managerId\" />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -608,7 +608,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<TaskColorSelect label=\"צבע\" name=\"colorTag\"/>",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "durable named color registry; permission gated"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -621,7 +621,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name=\"assigneeId\" />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -673,7 +673,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<TaskColorSelect label=\"צבע\" name=\"colorTag\" defaultValue={editingTask.colorTag || ''} disabled={!canUpdateTasks}/>",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "durable named color registry; permission gated"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -686,7 +686,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name=\"assigneeId\" defaultValue={editingTask.assigneeId || ''} disabled={!canUpdateTasks} />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ClientCenter.tsx",
@@ -1067,7 +1067,7 @@
   },
   {
     "file": "src/components/GoogleCommunication.tsx",
-    "line": 131,
+    "line": 132,
     "scope": "MailComposer",
     "control": "select",
     "label": "קובץ מהמערכת",
@@ -1258,7 +1258,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name=\"assigneeId\" defaultValue=\"\" />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ProjectMail.tsx",
@@ -1388,7 +1388,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name=\"managerId\" />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ProjectWorkspace.tsx",
@@ -1466,7 +1466,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} value={project.managerId || ''} onValueChange={value => patchProject({ managerId: value || undefined })} />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/ProjectWorkspace.tsx",
@@ -1856,7 +1856,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<TaskColorSelect label=\"צבע\" ariaLabel={`צבע קטלוג עבור ${task.title}`} disabled={!canUpdate} value={task.colorTag || ''} onValueChange={value => updateTask(task.id, { colorTag: value || undefined })}/>",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "durable named color registry; permission gated"
   },
   {
     "file": "src/components/TaskBoard.tsx",
@@ -1895,7 +1895,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} className=\"cell-input\" disabled={!canUpdate} ariaLabel={`${column.label} עבור ${task.title}`} value={fieldValue(task, column, workspace)} onValueChange={val",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/TaskBoard.tsx",
@@ -1960,7 +1960,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name=\"assigneeId\" />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/TaskBoard.tsx",
@@ -2012,7 +2012,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<TaskColorSelect label=\"צבע\" name=\"colorTag\" defaultValue=\"\"/>",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "durable named color registry; permission gated"
   },
   {
     "file": "src/components/TaskBoard.tsx",
@@ -2103,7 +2103,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} disabled={!canEdit} value={task.assigneeId || ''} onValueChange={value => patch({assigneeId:value || undefined})} />",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "persistent staff record; admin/manager; no login access"
   },
   {
     "file": "src/components/TaskDetails.tsx",
@@ -2155,7 +2155,7 @@
     "creation": "dedicated workflow",
     "options": "",
     "source": "<TaskColorSelect label=\"צבע\" value={task.colorTag || ''} disabled={!canEdit} onValueChange={colorTag=>patch({colorTag:colorTag || undefined})}/>",
-    "classification": "restricted existing-record/system selector; see per-surface exceptions"
+    "classification": "durable named color registry; permission gated"
   },
   {
     "file": "src/components/TaskDetails.tsx",

@@ -1,4 +1,4 @@
-# RAMENG manual QA checklist — 1 December 2026
+# RAMENG manual QA checklist — 1–2 December 2026
 
 Use the exact application version and environment recorded in the release report. Each case below is a test instruction, not a claim that it has already passed. Record tester/date/version/result/evidence for every case. The requirement matrix links to these case families.
 

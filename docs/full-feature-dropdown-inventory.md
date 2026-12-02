@@ -38,25 +38,25 @@ Generated from src. 170 static control instances; mapped/rendered controls may p
 | src/components/ClientCenter.tsx:385 | ClientWorkspace | BusinessSelect / סטטוס לקוח | contact_status | durable organization option |
 | src/components/ClientCenter.tsx:406 | ClientWorkspace | BusinessSelect / סטטוס פרויקט | project_status | durable organization option |
 | src/components/ClientCenter.tsx:414 | ClientWorkspace | CreatableSelect / סטטוס |  | workspace option/record; explicit callback |
-| src/components/ClientCenter.tsx:415 | ClientWorkspace | InternalAssigneeSelect / אחראי |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/ClientCenter.tsx:417 | ClientWorkspace | TaskColorSelect / צבע |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ClientCenter.tsx:415 | ClientWorkspace | InternalAssigneeSelect / אחראי |  | persistent staff record; admin/manager; no login access |
+| src/components/ClientCenter.tsx:417 | ClientWorkspace | TaskColorSelect / צבע |  | durable named color registry; permission gated |
 | src/components/ClientCenter.tsx:431 | ClientWorkspace | BusinessSelect / סטטוס חיוב | quote_status | durable organization option |
 | src/components/ClientCenter.tsx:439 | ClientWorkspace | LinkedRecordSelect / פרויקט | project | valid linked record workflow |
 | src/components/ClientCenter.tsx:440 | ClientWorkspace | BusinessSelect / סטטוס חיוב | quote_status | durable organization option |
 | src/components/ClientCenter.tsx:451 | ClientWorkspace | BusinessSelect / סטטוס לקוח | contact_status | durable organization option |
 | src/components/ClientCenter.tsx:458 | ClientWorkspace | AddressAutocomplete / כתובת * |  | address suggestions; accepts required user address |
 | src/components/ClientCenter.tsx:459 | ClientWorkspace | BusinessSelect / סטטוס פרויקט | project_status | durable organization option |
-| src/components/ClientCenter.tsx:460 | ClientWorkspace | InternalAssigneeSelect / מנהל פרויקט |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ClientCenter.tsx:460 | ClientWorkspace | InternalAssigneeSelect / מנהל פרויקט |  | persistent staff record; admin/manager; no login access |
 | src/components/ClientCenter.tsx:467 | ClientWorkspace | CreatableSelect / פרויקט |  | workspace option/record; explicit callback |
 | src/components/ClientCenter.tsx:469 | ClientWorkspace | CreatableSelect / סטטוס |  | workspace option/record; explicit callback |
 | src/components/ClientCenter.tsx:470 | ClientWorkspace | BusinessSelect / עדיפות | priority | durable organization option |
-| src/components/ClientCenter.tsx:471 | ClientWorkspace | TaskColorSelect / צבע |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/ClientCenter.tsx:472 | ClientWorkspace | InternalAssigneeSelect / אחראי |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ClientCenter.tsx:471 | ClientWorkspace | TaskColorSelect / צבע |  | durable named color registry; permission gated |
+| src/components/ClientCenter.tsx:472 | ClientWorkspace | InternalAssigneeSelect / אחראי |  | persistent staff record; admin/manager; no login access |
 | src/components/ClientCenter.tsx:484 | ClientWorkspace | CreatableSelect / פרויקט |  | workspace option/record; explicit callback |
 | src/components/ClientCenter.tsx:486 | ClientWorkspace | CreatableSelect / סטטוס |  | workspace option/record; explicit callback |
 | src/components/ClientCenter.tsx:487 | ClientWorkspace | BusinessSelect / עדיפות | priority | durable organization option |
-| src/components/ClientCenter.tsx:488 | ClientWorkspace | TaskColorSelect / צבע |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/ClientCenter.tsx:489 | ClientWorkspace | InternalAssigneeSelect / אחראי |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ClientCenter.tsx:488 | ClientWorkspace | TaskColorSelect / צבע |  | durable named color registry; permission gated |
+| src/components/ClientCenter.tsx:489 | ClientWorkspace | InternalAssigneeSelect / אחראי |  | persistent staff record; admin/manager; no login access |
 | src/components/ClientCenter.tsx:497 | ClientWorkspace | BusinessSelect / {column.label} | priority | durable organization option |
 | src/components/ClientCenter.tsx:497 | ClientWorkspace | CreatableSelect / {column.label} |  | workspace option/record; explicit callback |
 | src/components/ClientCenter.tsx:503 | ClientWorkspace | LinkedRecordSelect / פרויקט | project | valid linked record workflow |
@@ -86,7 +86,7 @@ Generated from src. 170 static control instances; mapped/rendered controls may p
 | src/components/DriveConnection.tsx:90 | DriveConnection | datalist /  |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/DriveConnection.tsx:90 | DriveConnection | select / הרשאת שיתוף Drive |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/ExternalTaskPage.tsx:32 | ExternalTaskPage | select / סטטוס המשימה שלי |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/GoogleCommunication.tsx:131 | MailComposer | select / קובץ מהמערכת |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/GoogleCommunication.tsx:132 | MailComposer | select / קובץ מהמערכת |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/InternalAssigneeSelect.tsx:11 | InternalAssigneeSelect | CreatableSelect / {label} |  | workspace option/record; explicit callback |
 | src/components/LinkedRecordSelect.tsx:16 | LinkedRecordSelect | CreatableSelect /  |  | workspace option/record; explicit callback |
 | src/components/MeetingSummaries.tsx:76 | MeetingSummaries | select / סינון סיכום לפי אחראי |  | restricted existing-record/system selector; see per-surface exceptions |
@@ -100,7 +100,7 @@ Generated from src. 170 static control instances; mapped/rendered controls may p
 | src/components/ProjectMail.tsx:273 | ProjectMail | BusinessRecordPicker / פרויקט למשימה |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/ProjectMail.tsx:274 | ProjectMail | ProfessionPicker /  |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/ProjectMail.tsx:275 | ProjectMail | BusinessRecordPicker / איש קשר חיצוני |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/ProjectMail.tsx:276 | ProjectMail | InternalAssigneeSelect / אחראי למשימה |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ProjectMail.tsx:276 | ProjectMail | InternalAssigneeSelect / אחראי למשימה |  | persistent staff record; admin/manager; no login access |
 | src/components/ProjectMail.tsx:277 | ProjectMail | CreatableSelect / סטטוס |  | workspace option/record; explicit callback |
 | src/components/ProjectMail.tsx:278 | ProjectMail | BusinessSelect / עדיפות | priority | durable organization option |
 | src/components/ProjectWorkspace.tsx:116 | ProjectsPage | BusinessSelect / סינון לפי סטטוס פרויקט | project_status | durable organization option |
@@ -110,13 +110,13 @@ Generated from src. 170 static control instances; mapped/rendered controls may p
 | src/components/ProjectWorkspace.tsx:121 | ProjectsPage | select / תאריך לפי |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/ProjectWorkspace.tsx:145 | ProjectsPage | AddressAutocomplete / כתובת * |  | address suggestions; accepts required user address |
 | src/components/ProjectWorkspace.tsx:146 | ProjectsPage | BusinessSelect / סטטוס פרויקט | project_status | durable organization option |
-| src/components/ProjectWorkspace.tsx:147 | ProjectsPage | InternalAssigneeSelect / מנהל פרויקט |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ProjectWorkspace.tsx:147 | ProjectsPage | InternalAssigneeSelect / מנהל פרויקט |  | persistent staff record; admin/manager; no login access |
 | src/components/ProjectWorkspace.tsx:150 | ProjectsPage | ClientMultiPicker / clientIds |  | linked contacts; explicit callback |
 | src/components/ProjectWorkspace.tsx:152 | ProjectsPage | LinkedRecordSelect / תבנית דוח ברירת מחדל | report_template | valid linked record workflow |
 | src/components/ProjectWorkspace.tsx:153 | ProjectsPage | ProjectReportTypes /  |  | template checkboxes; adjacent template creation |
 | src/components/ProjectWorkspace.tsx:213 | ProjectWorkspace | BusinessSelect / סטטוס פרויקט | project_status | durable organization option |
 | src/components/ProjectWorkspace.tsx:214 | ProjectWorkspace | AddressAutocomplete / כתובת * |  | address suggestions; accepts required user address |
-| src/components/ProjectWorkspace.tsx:214 | ProjectWorkspace | InternalAssigneeSelect / מנהל פרויקט |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/ProjectWorkspace.tsx:214 | ProjectWorkspace | InternalAssigneeSelect / מנהל פרויקט |  | persistent staff record; admin/manager; no login access |
 | src/components/ProjectWorkspace.tsx:214 | ProjectWorkspace | ClientMultiPicker /  |  | linked contacts; explicit callback |
 | src/components/ProjectWorkspace.tsx:214 | ProjectWorkspace | LinkedRecordSelect / תבנית דוח ברירת מחדל | report_template | valid linked record workflow |
 | src/components/ProjectWorkspace.tsx:214 | ProjectWorkspace | ProjectReportTypes /  |  | template checkboxes; adjacent template creation |
@@ -146,30 +146,30 @@ Generated from src. 170 static control instances; mapped/rendered controls may p
 | src/components/TaskBoard.tsx:393 | TaskBoard | LinkedRecordSelect / החלת צ׳ק ליסט | checklist | valid linked record workflow |
 | src/components/TaskBoard.tsx:399 | TaskBoard | select / פתיחת מייל למשימה |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/TaskBoard.tsx:411 | TaskBoard | TaskProfessionSelect /  |  | organization profession registry |
-| src/components/TaskBoard.tsx:413 | TaskBoard | TaskColorSelect / {`צבע קטלוג עבור ${task.title}`} |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/TaskBoard.tsx:413 | TaskBoard | TaskColorSelect / {`צבע קטלוג עבור ${task.title}`} |  | durable named color registry; permission gated |
 | src/components/TaskBoard.tsx:414 | TaskBoard | CreatableSelect / {`פרויקט עבור ${task.title}`} |  | workspace option/record; explicit callback |
 | src/components/TaskBoard.tsx:417 | TaskBoard | CreatableSelect / {`${column.label} עבור ${task.title}`} |  | workspace option/record; explicit callback |
-| src/components/TaskBoard.tsx:418 | TaskBoard | InternalAssigneeSelect / {`${column.label} עבור ${task.title}`} |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/TaskBoard.tsx:418 | TaskBoard | InternalAssigneeSelect / {`${column.label} עבור ${task.title}`} |  | persistent staff record; admin/manager; no login access |
 | src/components/TaskBoard.tsx:420 | TaskBoard | CreatableSelect / {`${column.label} עבור ${task.title}`} |  | workspace option/record; explicit callback |
 | src/components/TaskBoard.tsx:422 | TaskBoard | BusinessSelect / {`${column.label} עבור ${task.title}`} | priority | durable organization option |
 | src/components/TaskBoard.tsx:434 | TaskBoard | TaskContactAssignment /  |  | access-controlled invitation workflow |
 | src/components/TaskBoard.tsx:440 | TaskBoard | BusinessRecordPicker / פרויקט |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/TaskBoard.tsx:441 | TaskBoard | InternalAssigneeSelect / אחראי פנימי |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/TaskBoard.tsx:441 | TaskBoard | InternalAssigneeSelect / אחראי פנימי |  | persistent staff record; admin/manager; no login access |
 | src/components/TaskBoard.tsx:442 | TaskBoard | BusinessRecordPicker / איש קשר חיצוני |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/TaskBoard.tsx:444 | TaskBoard | CreatableSelect / סטטוס |  | workspace option/record; explicit callback |
 | src/components/TaskBoard.tsx:445 | TaskBoard | BusinessSelect / עדיפות | priority | durable organization option |
-| src/components/TaskBoard.tsx:446 | TaskBoard | TaskColorSelect / צבע |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/TaskBoard.tsx:446 | TaskBoard | TaskColorSelect / צבע |  | durable named color registry; permission gated |
 | src/components/TaskBoard.tsx:453 | TaskBoard | ProfessionPicker / taskProfession |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/TaskBoard.tsx:454 | TaskBoard | BusinessSelect / {column.label} | priority | durable organization option |
 | src/components/TaskBoard.tsx:454 | TaskBoard | CreatableSelect / {column.label} |  | workspace option/record; explicit callback |
 | src/components/TaskBoard.tsx:454 | TaskBoard | CreatableSelect / {column.label} |  | workspace option/record; explicit callback |
 | src/components/TaskColorSelect.tsx:19 | TaskColorSelect | CreatableSelect /  |  | workspace option/record; explicit callback |
 | src/components/TaskContactAssignment.tsx:8 | TaskContactAssignment | BusinessRecordPicker / איש קשר להקצאת משימה |  | restricted existing-record/system selector; see per-surface exceptions |
-| src/components/TaskDetails.tsx:21 | TaskDetails | InternalAssigneeSelect / אחראי פנימי |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/TaskDetails.tsx:21 | TaskDetails | InternalAssigneeSelect / אחראי פנימי |  | persistent staff record; admin/manager; no login access |
 | src/components/TaskDetails.tsx:21 | TaskDetails | BusinessRecordPicker / איש קשר חיצוני |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/TaskDetails.tsx:22 | TaskDetails | CreatableSelect / סטטוס |  | workspace option/record; explicit callback |
 | src/components/TaskDetails.tsx:23 | TaskDetails | BusinessSelect / עדיפות | priority | durable organization option |
-| src/components/TaskDetails.tsx:24 | TaskDetails | TaskColorSelect / צבע |  | restricted existing-record/system selector; see per-surface exceptions |
+| src/components/TaskDetails.tsx:24 | TaskDetails | TaskColorSelect / צבע |  | durable named color registry; permission gated |
 | src/components/TaskDetails.tsx:25 | TaskDetails | ProfessionPicker /  |  | restricted existing-record/system selector; see per-surface exceptions |
 | src/components/TaskProfessionSelect.tsx:21 | TaskProfessionSelect | CreatableSelect / {`מקצוע עבור ${task.title}`} |  | workspace option/record; explicit callback |
 | src/components/UserManagement.tsx:276 | UserManagement | select / {`תפקיד עבור ${member.displayName \|\| member.email}`} |  | restricted existing-record/system selector; see per-surface exceptions |

@@ -1,0 +1,373 @@
+{
+  "releaseSource": "84b37f85b0a57cc730484331365db2a86b91d247",
+  "baseline": "097a05ddbfa8",
+  "checkedAt": "2026-12-02T19:43:00.434Z",
+  "environments": {
+    "staging": {
+      "url": "https://staging-rameng-crm.rameng-crm-worker.workers.dev",
+      "workerVersion": "1dcaf880-3cab-439c-8607-f44d687235ef",
+      "version": {
+        "version": "84b37f85b0a5"
+      },
+      "publicChecks": 37,
+      "liveWorkflows": 11,
+      "authChecks": 16
+    },
+    "production": {
+      "url": "https://rameng-crm.rameng-crm-worker.workers.dev",
+      "workerVersion": "3cbdc524-e203-4b10-9d6b-7b3338cf3a66",
+      "version": {
+        "version": "84b37f85b0a5"
+      },
+      "publicChecks": 37,
+      "liveWorkflows": 11,
+      "authChecks": 16
+    }
+  },
+  "migrations": [
+    "20261201170236_mail_integrity_and_custom_colors.sql",
+    "20261202183421_mail_draft_conflict_response.sql",
+    "20261202191636_preserve_mail_draft_provider_identity.sql"
+  ],
+  "automated": {
+    "node": 296,
+    "broadBrowser": 93,
+    "inlineBrowser": 87,
+    "newUiChromium": 9,
+    "newUiInstalledEdge": 9,
+    "authBrowser": 17,
+    "calendarDriveCadence": 2,
+    "mailCadence": 3,
+    "statusBrowser": 4,
+    "incidentBrowser": 9,
+    "clientFeedbackBrowser": 8,
+    "projectCommunicationBrowser": 9,
+    "database": "passed",
+    "build": "passed",
+    "worker": "passed",
+    "toolingCompatibility": "passed",
+    "highSeverityAudits": "passed",
+    "remainingModerateTooling": {
+      "root": 2,
+      "desktop": 6,
+      "worker": 0
+    }
+  },
+  "ci": {
+    "url": "https://github.com/lionsgrandson/RAMeng/actions/runs/46952394656",
+    "headSha": "84b37f85b0a57cc730484331365db2a86b91d247",
+    "conclusion": "success"
+  },
+  "integrity": {
+    "checkedAt": "2026-12-02T19:37:40.043Z",
+    "existingUsers": 4,
+    "identitiesUnchanged": true,
+    "results": [
+      {
+        "table": "organizations",
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      {
+        "table": "memberships",
+        "before": 4,
+        "after": 4,
+        "unchanged": true
+      },
+      {
+        "table": "workspace_state",
+        "before": 1,
+        "after": 1,
+        "unchanged": true
+      },
+      {
+        "table": "project_collaborators",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "task_notifications",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "communication_mailboxes",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "communication_threads",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "communication_messages",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "communication_journal_audit",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "report_snapshots",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "task_deliveries",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "mail_rewrite_usage",
+        "before": 0,
+        "after": 0,
+        "unchanged": true
+      },
+      {
+        "table": "business_options",
+        "before": 62,
+        "after": 62,
+        "unchanged": true
+      }
+    ],
+    "newMailboxBackupCounts": {
+      "mail_draft_records": 13,
+      "mail_send_operations": 0,
+      "mail_draft_provider_owners": 13
+    }
+  },
+  "providerObservations": [
+    {
+      "capability": "Existing approved Hebrew mail rewrite provider",
+      "available": false,
+      "status": 409,
+      "existingOpenaiConfigured": false,
+      "reason": "סיוע בניסוח מייל כבוי. מנהל המערכת יכול להפעיל ספק ומגבלת שימוש."
+    }
+  ],
+  "liveQaResults": {
+    "staging": [
+      {
+        "name": "live private mailbox tables and claim RPC deny authenticated client access",
+        "passed": true
+      },
+      {
+        "name": "live custom color persists, deduplicates and denies viewer creation",
+        "passed": true
+      },
+      {
+        "name": "live staff-only record persists without an identity or membership",
+        "passed": true
+      },
+      {
+        "name": "live draft saves locally without Google, survives retrieval and appears in search",
+        "passed": true
+      },
+      {
+        "name": "live draft mailbox isolation and read-only mutation denial",
+        "passed": true
+      },
+      {
+        "name": "live discard leaves a durable tombstone and rejects stale recreation",
+        "passed": true
+      },
+      {
+        "name": "live retired provider identity survives deletion and blocks a stale list alias",
+        "passed": true
+      },
+      {
+        "name": "deployed browser creates durable staff/color choices even after parent cancellation",
+        "passed": true
+      },
+      {
+        "name": "deployed browser creates a task with staff/color/time and persists an inline deadline edit",
+        "passed": true
+      },
+      {
+        "name": "deployed browser restores and discards its local draft without sending mail",
+        "passed": true
+      },
+      {
+        "name": "Disposable QA identities, mailbox records, workspace and organization removed",
+        "passed": true
+      }
+    ],
+    "production": [
+      {
+        "name": "live private mailbox tables and claim RPC deny authenticated client access",
+        "passed": true
+      },
+      {
+        "name": "live custom color persists, deduplicates and denies viewer creation",
+        "passed": true
+      },
+      {
+        "name": "live staff-only record persists without an identity or membership",
+        "passed": true
+      },
+      {
+        "name": "live draft saves locally without Google, survives retrieval and appears in search",
+        "passed": true
+      },
+      {
+        "name": "live draft mailbox isolation and read-only mutation denial",
+        "passed": true
+      },
+      {
+        "name": "live discard leaves a durable tombstone and rejects stale recreation",
+        "passed": true
+      },
+      {
+        "name": "live retired provider identity survives deletion and blocks a stale list alias",
+        "passed": true
+      },
+      {
+        "name": "deployed browser creates durable staff/color choices even after parent cancellation",
+        "passed": true
+      },
+      {
+        "name": "deployed browser creates a task with staff/color/time and persists an inline deadline edit",
+        "passed": true
+      },
+      {
+        "name": "deployed browser restores and discards its local draft without sending mail",
+        "passed": true
+      },
+      {
+        "name": "Disposable QA identities, mailbox records, workspace and organization removed",
+        "passed": true
+      }
+    ]
+  },
+  "changedFiles": [
+    ".github/workflows/ci.yml",
+    "desktop/package-lock.json",
+    "desktop/package.json",
+    "docs/full-feature-audit-and-release.md",
+    "docs/full-feature-dropdown-inventory.json",
+    "docs/full-feature-dropdown-inventory.md",
+    "docs/full-feature-evidence.json",
+    "docs/full-feature-release-notes.md",
+    "docs/full-feature-request.md",
+    "docs/full-feature-requirements.json",
+    "docs/full-feature-verification.json",
+    "docs/manual-qa-cases.json",
+    "docs/manual-qa-checklist.md",
+    "package-lock.json",
+    "package.json",
+    "scripts/check-full-feature-live.mjs",
+    "scripts/generate-full-audit.mjs",
+    "scripts/generate-manual-qa.mjs",
+    "shared/mailDraftRows.d.ts",
+    "shared/mailDraftRows.js",
+    "src/App.tsx",
+    "src/auditImprovements.css",
+    "src/components/BusinessSelect.tsx",
+    "src/components/CalendarFiles.tsx",
+    "src/components/ClientCenter.tsx",
+    "src/components/CreatableSelect.tsx",
+    "src/components/DriveAutoSync.tsx",
+    "src/components/DriveConnection.tsx",
+    "src/components/GoogleCommunication.tsx",
+    "src/components/InternalAssigneeSelect.tsx",
+    "src/components/MailDraftFolder.tsx",
+    "src/components/ProjectMail.tsx",
+    "src/components/ProjectWorkspace.tsx",
+    "src/components/Settings.tsx",
+    "src/components/TaskBoard.tsx",
+    "src/components/TaskCalendarSync.tsx",
+    "src/components/TaskColorSelect.tsx",
+    "src/components/TaskDetails.tsx",
+    "src/components/UserManagement.tsx",
+    "src/lib/api.ts",
+    "src/lib/businessOptions.ts",
+    "src/lib/taskColors.ts",
+    "src/lib/taskColumns.ts",
+    "src/main.tsx",
+    "src/types.ts",
+    "supabase/migrations/20261201170236_mail_integrity_and_custom_colors.sql",
+    "supabase/migrations/20261202183421_mail_draft_conflict_response.sql",
+    "supabase/migrations/20261202191636_preserve_mail_draft_provider_identity.sql",
+    "tests/browser.mjs",
+    "tests/calendar-refresh-browser.mjs",
+    "tests/dropdown-inventory.mjs",
+    "tests/fixtures/api.ts",
+    "tests/fixtures/mail-refresh.tsx",
+    "tests/full-feature-browser.mjs",
+    "tests/full-feature-live-ui.mjs",
+    "tests/full-feature.test.mjs",
+    "tests/inline-choices-browser.mjs",
+    "tests/mail-integrity.sql",
+    "tests/production-smoke.mjs",
+    "tests/project-communication-browser.mjs",
+    "tests/rpc-concurrency.mjs",
+    "tests/run-database.mjs",
+    "tests/tooling-compat.mjs",
+    "worker/package-lock.json",
+    "worker/package.json",
+    "worker/src/index.js",
+    "worker/src/mailDrafts.js",
+    "worker/src/mailStore.js"
+  ],
+  "rollbackCompatibleVersion": "afa1028e-338f-473b-bf1c-d5839d2a388e",
+  "udiReadOnlyMailbox": {
+    "profile": "Udi Chrome",
+    "environment": "production",
+    "inboxRows": 20,
+    "sentRows": 20,
+    "draftPageCounts": [
+      20,
+      40,
+      60
+    ],
+    "legacyContinuationPreservedRows": 40,
+    "errorBanners": 0,
+    "openedDrafts": 0,
+    "mailMutations": 0
+  },
+  "requirementCounts": {
+    "total": 632,
+    "initial": {
+      "IMPLEMENTED_AND_VERIFIED": 83,
+      "IMPLEMENTED_BUT_UNVERIFIED": 153,
+      "PARTIALLY_IMPLEMENTED": 308,
+      "IMPLEMENTED_BUT_BROKEN": 0,
+      "NOT_IMPLEMENTED": 88,
+      "BLOCKED_BY_EXTERNAL_DEPENDENCY": 0
+    },
+    "final": {
+      "IMPLEMENTED_AND_VERIFIED": 286,
+      "IMPLEMENTED_BUT_UNVERIFIED": 287,
+      "PARTIALLY_IMPLEMENTED": 29,
+      "IMPLEMENTED_BUT_BROKEN": 0,
+      "NOT_IMPLEMENTED": 0,
+      "BLOCKED_BY_EXTERNAL_DEPENDENCY": 30
+    }
+  },
+  "sanitizedTail": {
+    "workerVersion": "3cbdc524-e203-4b10-9d6b-7b3338cf3a66",
+    "endpoint": "/api/public-config",
+    "status": 200,
+    "durationMs": 113,
+    "kv": {
+      "read": 1,
+      "write": 0,
+      "delete": 0,
+      "list": 0
+    },
+    "unexpectedErrorsInObservedWindow": 0,
+    "scope": "45-second sampled window, not all production traffic"
+  }
+}
