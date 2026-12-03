@@ -1272,7 +1272,7 @@ async function assertDriveWritable(env, config, userId, fileId, allowTargetReadO
       if (await env.CONFIG.get(`drive-protected-folder:${id}`, 'json') || (!(allowTargetReadOnly && id === fileId) && await env.CONFIG.get(`drive-readonly-folder:${userId}:${id}`, 'json'))) throw Object.assign(new Error('התיקייה או תיקיית האב מוגנת משינויים'), { status: 403 })
       // Never use the daily metadata cache for write authorization.
       const response = await googleFetch(env, { ...config, dailyGoogleRead: false }, userId, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,parents,trashed,mimeType&supportsAllDrives=true`)
-      if (!response.ok) throw Object.assign(new Error('לא ניתן לאמת את הרשאות תיקיית האב'), { status: 403 })
+      if (!response.ok) throw Object.assign(new Error('לא ניתן לאמת את הרשאות תיקיית האב. חברו הרשאת צפייה בתיקיות Drive או בחרו תיקייה קיימת.'), { status: 403 })
       const file = await response.json()
       if (!file.id || file.trashed) throw Object.assign(new Error('הקובץ או תיקיית האב אינם זמינים'), { status: 403 })
       next.push(...(file.parents || []))

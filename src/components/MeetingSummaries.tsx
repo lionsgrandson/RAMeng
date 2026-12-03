@@ -15,7 +15,7 @@ export function meetingHtml(summary: MeetingSummary, workspace: Workspace, print
   const columns = documentColumns(summary.columns, meetingColumnDefaults).filter(column => column.visible)
   const rows = summary.taskIds.map(id => {
     const task = workspace.tasks.find(item => item.id === id && item.projectId === summary.projectId)
-    if (!task) return `<tr><td colspan="${columns.length}">משימה שהוסרה: ${e(id)}</td></tr>`
+    if (!task) return `<tr><td colspan="${columns.length}">משימה שהוסרה</td></tr>`
     const values: Record<string, string> = { title: task.title + (task.description ? `\n${task.description}` : ''), category: workspace.categories.filter(category => taskProfessionIds(task, workspace).includes(category.id)).map(item => item.name).join(', '), assignee: workspace.team.find(item => item.id === task.assigneeId)?.name || 'לא משויך', status: task.status || '', dueDate: task.dueDate || '', notes: summary.taskNotes[id] || '' }
     return `<tr>${columns.map(column => `<td>${e(values[column.key] || '')}</td>`).join('')}</tr>`
   }).join('')

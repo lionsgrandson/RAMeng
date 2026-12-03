@@ -1103,7 +1103,7 @@ test('meeting export uses current linked task fields, preserves manual notes, es
   workspace.tasks[0].status = 'בוצע'; assert.match(meetingHtml(summary, workspace), /בוצע/); assert.equal(summary.taskNotes.task, 'החלטה לפגישה')
   workspace.tasks = workspace.tasks.filter(task => task.id !== 'task')
   const deletedHtml = meetingHtml(summary, workspace)
-  assert.match(deletedHtml, /משימה שהוסרה: task/); assert.match(deletedHtml, /הערה ידנית/)
+  assert.match(deletedHtml, /משימה שהוסרה/); assert.doesNotMatch(deletedHtml, /משימה שהוסרה: task/); assert.match(deletedHtml, /הערה ידנית/)
   assert.equal(summary.taskNotes.task, 'החלטה לפגישה')
 })
 
