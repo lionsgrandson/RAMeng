@@ -13,7 +13,7 @@ export default function LinkedRecordSelect({ family, workspace, setWorkspace, pr
   const area = family === 'project' ? 'projects' : family === 'contact' ? 'contacts' : family === 'report_template' ? 'reports' : 'tasks'
   const records = family === 'project' ? workspace.projects : family === 'contact' ? workspace.contacts : family === 'task' ? workspace.tasks.filter(task => !projectId || task.projectId === projectId) : family === 'report_template' ? workspace.reportTemplates : workspace.checklistTemplates
   const options = records.map(record => ({ value: record.id, label: 'title' in record ? record.title : 'address' in record ? `${record.name} — ${record.address}` : record.name }))
-  return <CreatableSelect {...props} options={[...additionalOptions,...options]} allowDuplicateNames
+  return <CreatableSelect {...props} missingLabel="פריט לא זמין" options={[...additionalOptions,...options]} allowDuplicateNames
     extraFields={family === 'project' ? [{key:'address',label:'כתובת הפרויקט',required:true}] : family === 'contact' ? [{key:'email',label:'מייל (אופציונלי)',type:'email'}] : family === 'report_template' ? [{key:'section',label:'קטגוריה ראשונה',required:true}] : family === 'checklist' ? [{key:'item',label:'משימה ראשונה',required:true}] : []}
     onCreate={!props.disabled && canCreate(area) ? (name, details) => {
       const id = uid(family)

@@ -47,6 +47,7 @@ export function createReportFromTasks(
     section.items.push({
       id: generateId('issue'),
       sourceTaskId: task.id,
+      sourceTaskTitle: task.title,
       sourceTaskStatus: task.status,
       dueDate: task.dueDate,
       description: details,

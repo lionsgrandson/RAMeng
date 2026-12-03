@@ -18,3 +18,7 @@
  .draft-row>.secondary{justify-self:end;margin-inline:8px;margin-block-end:6px}
  .task-table-wrap .task-row-actions .secondary{min-height:40px}
 }
+.task-table th { position: relative; }
+.task-column-resizer { position:absolute; inset-inline-end:0; top:0; bottom:0; width:10px; cursor:col-resize; touch-action:none; z-index:2; border-inline-end:2px solid transparent; }
+.task-column-resizer:hover,.task-column-resizer:focus-visible { border-color:var(--primary, #2563eb); outline:2px solid #2563eb; }
+[hidden] { display:none !important; }

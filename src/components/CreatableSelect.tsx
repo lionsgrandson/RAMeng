@@ -16,6 +16,7 @@ type Props = {
   onValueChange?: (value: string) => void
   onCreate?: (name: string, details: Record<string, string>) => string | Promise<string>
   extraFields?: CreationField[]
+  missingLabel?: string
   allowDuplicateNames?: boolean
   disabled?: boolean
   required?: boolean
@@ -33,7 +34,7 @@ const ADD_NEW = '__rameng_create_new_option__'
  */
 export default function CreatableSelect({
   label, options, name, value, defaultValue, onValueChange, onCreate, extraFields = [],
-  disabled = false, required = false, className, ariaLabel, emptyOption, allowDuplicateNames = false,
+  disabled = false, required = false, className, ariaLabel, emptyOption, allowDuplicateNames = false, missingLabel,
 }: Props) {
   const [localValue, setLocalValue] = useState(defaultValue ?? emptyOption?.value ?? options[0]?.value ?? '')
   const [creating, setCreating] = useState(false)
@@ -93,7 +94,7 @@ export default function CreatableSelect({
       }}
     >
       {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      {selected && !hasSelected && <option value={selected}>{optimistic?.value === selected ? optimistic.label : selected}</option>}
+      {selected && !hasSelected && <option value={selected}>{optimistic?.value === selected ? optimistic.label : missingLabel || selected}</option>}
       {onCreate && !disabled && <option value={ADD_NEW}>+ הוספת פריט חדש</option>}
     </select>
     {creating && onCreate && createPortal(

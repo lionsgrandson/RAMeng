@@ -62,9 +62,9 @@ export function PdfReaderButton({ file }: { file: FileRecord }) {
       const objectUrl = URL.createObjectURL(blob)
       const link = document.createElement('a'); link.href = objectUrl; link.download = file.name; link.click()
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000)
-      setNotice('הקובץ הורד. פתחו אותו באמצעות Foxit Reader. לפתיחה קבועה ב-Foxit הגדירו אותו כברירת המחדל לקובצי PDF ב-Windows.')
+      setNotice('ה-PDF הורד לעריכה במחשב')
     })().catch(error => setNotice(error instanceof Error ? error.message : 'פתיחת ה-PDF נכשלה')).finally(() => setBusy(false))
-  }}>{busy ? 'מכין PDF...' : desktop ? 'פתיחה ב-Foxit Reader' : 'הורדת PDF ל-Foxit Reader'}</button>{notice && <small role="status">{notice}</small>}</div>
+  }}>{busy ? 'מכין PDF...' : desktop ? 'פתיחה בעורך PDF' : 'הורדת PDF לעריכה'}</button>{notice && <small role="status">{notice}</small>}</div>
 }
 
 export function Modal({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {

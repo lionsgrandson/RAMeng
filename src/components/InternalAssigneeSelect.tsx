@@ -8,7 +8,7 @@ import {uid} from './common'
 // Inviting a system user remains an explicit operation in User Management.
 export default function InternalAssigneeSelect({workspace,setWorkspace,label='אחראי פנימי',...props}: Omit<ComponentProps<typeof CreatableSelect>,'options'|'onCreate'|'label'> & {workspace:Workspace;setWorkspace:React.Dispatch<React.SetStateAction<Workspace>>;label?:string}) {
   const {canManageStaff} = useBusinessOptions()
-  return <CreatableSelect {...props} label={label} emptyOption={{value:'',label:'ללא אחראי'}}
+  return <CreatableSelect {...props} missingLabel="אחראי לא זמין" label={label} emptyOption={{value:'',label:'ללא אחראי'}}
     options={workspace.team.filter(member => member.active && (!member.external || member.id === props.value)).map(member => ({value:member.id,label:member.name}))}
     extraFields={[{key:'email',label:'מייל (אופציונלי, לא נשלחת הזמנה)',type:'email'}]}
     onCreate={canManageStaff && !props.disabled ? (name,details) => {

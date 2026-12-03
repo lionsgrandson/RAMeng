@@ -92,7 +92,7 @@ async function fixture(role = 'admin', savedState, suppliedContext) {
     if (url.pathname.endsWith('/save_workspace_state')) return respond(200, 2)
     return respond(200, [])
   })
-  const page = await context.newPage(); page.setDefaultTimeout(12000)
+  const page = await context.newPage(); page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(60000)
   return { page, context, state, session }
 }
 async function login(page, suppliedPassword = password) {

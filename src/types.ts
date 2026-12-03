@@ -89,7 +89,9 @@ export interface Task {
   createdAt: string
   completedAt?: string
   completedBy?: string
-  sourceEmail?: { provider: 'gmail'; messageId: string; threadId: string; mailboxUserId: string; importedAt: string }
+  externalResponse?: string
+  externalResponseAt?: string
+  sourceEmail?: { provider: 'gmail'; messageId: string; threadId: string; mailboxUserId: string; importedAt: string; subject?: string; from?: string }
 }
 
 export interface CalendarEvent {
@@ -167,6 +169,7 @@ export interface TaskColumn {
 }
 
 export interface ChecklistTemplateItem {
+  professionId?: ID
   id: ID
   title: string
   children?: ChecklistTemplateItem[]
@@ -187,6 +190,7 @@ export interface InspectionPhoto {
 
 export interface InspectionItem {
   id: ID
+  sourceTaskTitle?: string
   sourceTaskId?: ID
   sourceTaskStatus?: string
   dueDate?: string

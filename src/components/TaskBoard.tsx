@@ -1,5 +1,7 @@
+import TaskTemplates from './TaskTemplates'
 import TaskColorSelect, {useTaskColors} from './TaskColorSelect'
 import {taskColor as resolveTaskColor} from '../lib/taskColors'
+import { eligibleExternalContact, assignmentError, moveTaskProject } from '../lib/taskAssignment'
 import InternalAssigneeSelect from './InternalAssigneeSelect'
 import LinkedRecordSelect from './LinkedRecordSelect'
 import BusinessSelect from './BusinessSelect'
@@ -15,7 +17,7 @@ import { jerusalemInstant, taskDeadlineFields, isTaskOverdue } from '../lib/task
 import TaskDetails from './TaskDetails'
 import ProfessionPicker from './ProfessionPicker'
 import BusinessRecordPicker from './BusinessRecordPicker'
-import { percentageTaskColumns, taskTableMinWidth, visibleTaskColumns } from '../lib/taskColumns'
+import { resizeTaskColumn, percentageTaskColumns, taskTableMinWidth, visibleTaskColumns } from '../lib/taskColumns'
 import DisplaySettings, { DisplayContext } from './DisplaySettings'
 import { orderedColumns, reorderColumn } from '../lib/columnOrder'
 import { useColumnReorder } from './ColumnReorder'
@@ -76,6 +78,9 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
   const [commentTask, setCommentTask] = useState<Task | null>(null)
   const [tableSettings,setTableSettings] = useState(false)
   const [contactTask, setContactTask] = useState<Task | null>(null)
+  const [editingTemplates,setEditingTemplates]=useState(false)
+  const [detailsTab,setDetailsTab]=useState<'details'|'mail'>('details')
+  const [notifyId,setNotifyId]=useState('')
   const [detailsId, setDetailsId] = useState(''); const [newProjectId, setNewProjectId] = useState(projectId || ''); const [newContactId, setNewContactId] = useState(''); const [newProfession, setNewProfession] = useState('')
   const tableRef = useRef<HTMLDivElement>(null)
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
@@ -97,6 +102,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
   const [dateTo, setDateTo] = useState('')
   const [view, setView] = useState<TaskView>('active')
   const [creatingFor, setCreatingFor] = useState<{ parentId?: string } | null>(startCreating && canCreate ? {} : null)
+  useEffect(()=>{if(creatingFor){const parent=workspace.tasks.find(task=>task.id===creatingFor.parentId);setNewProjectId(parent?.projectId || projectId || (projectFilter!=='הכל'&&projectFilter!=='__none__'?projectFilter:''))}},[creatingFor])
   const [creatingTaskReport, setCreatingTaskReport] = useState(false)
   const [taskReportTitle, setTaskReportTitle] = useState('')
   const [periodStart, setPeriodStart] = useState('')
@@ -220,20 +226,10 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
     }
   })
 
-  const changeTaskProject = (id: string, nextProjectId?: string) => setWorkspace((current) => {
-    const affected = new Set<string>([id])
-    let changed = true
-    while (changed) {
-      changed = false
-      current.tasks.forEach((task) => {
-        if (task.parentId && affected.has(task.parentId) && !affected.has(task.id)) {
-          affected.add(task.id)
-          changed = true
-        }
-      })
-    }
-    return { ...current, tasks: current.tasks.map((task) => affected.has(task.id) ? { ...task, projectId: nextProjectId, categoryIds: task.categoryIds?.filter(id => current.projects.find(project => project.id === nextProjectId)?.categoryIds?.includes(id)) } : task) }
-  })
+  const changeTaskProject = (id: string, nextProjectId?: string) => {
+    try { const next=moveTaskProject(workspace,id,nextProjectId);setWorkspace(next);setScheduleError('') }
+    catch(error){setScheduleError((error as Error).message)}
+  }
 
   const submitTask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -241,7 +237,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
     const parentId = creatingFor?.parentId
     const parent = parentId ? workspace.tasks.find((task) => task.id === parentId) : undefined
     const selectedProjectId = String(data.get('projectId') || '') || undefined
-    const chosenProjectId = parent?.projectId || projectId || selectedProjectId || (!projectId && projectFilter !== 'הכל' && projectFilter !== '__none__' ? projectFilter : undefined)
+    const chosenProjectId = parent?.projectId || projectId || selectedProjectId
     const status = String(data.get('status') || workspace.taskStatuses[0] || 'טרם התחיל')
     const task: Task = {
       id: uid('task'),
@@ -266,10 +262,12 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
       completedAt: COMPLETED_STATUSES.includes(status) ? nowIso() : undefined,
     }
     if (!task.title) return
+    if (!eligibleExternalContact(workspace,chosenProjectId,newContactId)) { setScheduleError(assignmentError); return }
     try { Object.assign(task, taskDeadlineFields(task.dueDate, String(data.get('dueTime') || ''), workspace.settings.timeZone)); if (task.scheduledTime) jerusalemInstant(task.startDate || task.dueDate || task.followUpDate || '', task.scheduledTime) } catch (error) { setScheduleError((error as Error).message); return }
     setScheduleError('')
     const profession = String(data.get('taskProfession') || '')
     setWorkspace((current) => ({ ...current, tasks: [...current.tasks, withTaskProfession(task, profession, current)] }))
+    if(data.get('notifyExternal')){setNotifyId(task.id);setDetailsId(task.id)}
     setCreatingFor(null)
     setNewContactId(''); setNewProfession('')
     setView(isCompleted(task) ? 'archive' : 'active')
@@ -302,6 +300,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
         projectId,
         parentId,
         title: item.title,
+        professionId:item.professionId,
         status: workspace.taskStatuses[0] || 'טרם התחיל',
         priority: 'רגילה',
         custom: {},
@@ -390,7 +389,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
       <label className="task-filter-field"><span>מתאריך</span><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>
       <label className="task-filter-field"><span>עד תאריך</span><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></label>
       <button type="button" className="secondary compact-filter-clear" onClick={() => { setColumnFilters({}); setSearch(''); setStatusFilter('הכל'); setProjectFilter('הכל'); setAddressFilter(''); setAssigneeFilter('הכל'); setAssigneeKind('all'); setColorFilter('הכל'); setPriorityFilter('הכל'); setClientFilter('הכל'); setDateFrom(''); setDateTo(''); setCategoryFilter('') }}>ניקוי סינון</button>
-      {canCreate && projectId && <label className="task-filter-field"><span>תבנית</span><LinkedRecordSelect family="checklist" label="צ׳ק ליסט" ariaLabel="החלת צ׳ק ליסט" workspace={workspace} setWorkspace={setWorkspace} value="" onValueChange={value => { const template=workspace.checklistTemplates.find(item => item.id===value); if(template) applyTemplate(template.items) }} emptyOption={{value:"",label:"בחירת צ׳ק ליסט"}} /></label>}
+      {canCreate && <button type="button" className="secondary" onClick={()=>setEditingTemplates(true)}>תבניות משימות</button>}{canCreate && projectId && <label className="task-filter-field"><span>תבנית</span><LinkedRecordSelect family="checklist" label="צ׳ק ליסט" ariaLabel="החלת צ׳ק ליסט" workspace={workspace} setWorkspace={setWorkspace} value="" onValueChange={value => { const template=workspace.checklistTemplates.find(item => item.id===value); if(template) applyTemplate(template.items) }} emptyOption={{value:"",label:"בחירת צ׳ק ליסט"}} /></label>}
 
     </div>
 
@@ -398,12 +397,12 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
     <details className="card"><summary>סינון לפי עמודות מוצגות</summary><div className="toolbar">{visibleColumns.filter(column => !column.key.startsWith('__')).map(column => <label key={column.key}>{column.label}<input aria-label={`סינון עמודה ${column.label}`} value={columnFilters[column.key] || ''} onChange={event => setColumnFilters(current => ({ ...current, [column.key]: event.target.value }))} /></label>)}</div></details>
     <div className="toolbar task-scroll-controls" aria-label="ניווט אופקי בטבלה"><button type="button" className="secondary" onClick={() => tableRef.current?.scrollBy({ left: 400, behavior: 'smooth' })}>גלילה ימינה →</button><button type="button" className="secondary" onClick={() => tableRef.current?.scrollBy({ left: -400, behavior: 'smooth' })}>← גלילה שמאלה</button>{onEmail && <label>פתיחת מייל למשימה<select aria-label="פתיחת מייל למשימה" value="" onChange={event => { const task = rows.find(row => row.task.id === event.target.value)?.task; if (task) onEmail(task) }}><option value="">בחירת משימה</option>{rows.map(({ task }) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}</div>
     <details className="card task-personal-columns"><summary>העמודות שלי</summary><p>גררו את הידית בכותרת עמודה, או התמקדו בה והשתמשו בחצים. הסדר נשמר לחשבון שלכם בדפדפן הזה.</p><div className="toolbar">{availableColumns.map(column => <label key={column.key}><input type="checkbox" aria-label={`הצגת עמודה אישית ${column.label}`} checked={!hiddenTaskColumns.includes(column.key)} disabled={visibleColumns.length === 1 && !hiddenTaskColumns.includes(column.key)} onChange={event => updateDisplay({ hiddenTaskColumns: event.target.checked ? hiddenTaskColumns.filter(key => key !== column.key) : [...hiddenTaskColumns, column.key] })} />{column.label}</label>)}<div className="personal-column-moves">{visibleColumns.map((column,index) => <div key={column.key}><span>{column.label}</span><button type="button" className="secondary" disabled={index===0} aria-label={`הקדמת עמודה אישית ${column.label}`} onClick={() => updateDisplay({taskColumnOrder: reorderColumn(availableColumns,column.key,visibleColumns[index-1].key).map(item=>item.key)})}>↑</button><button type="button" className="secondary" disabled={index===visibleColumns.length-1} aria-label={`איחור עמודה אישית ${column.label}`} onClick={() => updateDisplay({taskColumnOrder: reorderColumn(availableColumns,column.key,visibleColumns[index+1].key).map(item=>item.key)})}>↓</button></div>)}</div><button type="button" className="secondary" onClick={() => updateDisplay({ taskColumnOrder: [], hiddenTaskColumns: [] })}>שחזור תצוגת הארגון</button></div></details>
-    <span className="column-reorder-status" role="status" aria-live="polite">{columnReorder.message}</span>
+    {scheduleError && !creatingFor && <p role="alert" className="error-banner">{scheduleError}</p>}<span className="column-reorder-status" role="status" aria-live="polite">{columnReorder.message}</span>
     {!visibleColumns.length && <p className="field-help">כל העמודות מוסתרות. ניתן להציג אותן בהגדרות ← תצוגה.</p>}
     <div ref={tableRef} tabIndex={0} aria-label="טבלת משימות — גלילה אופקית" className={`table-scroll task-table-wrap table-density-${density}`}>
       <table className="data-table task-table task-table-percent" style={{ minWidth: taskTableMinWidth(visibleColumns) }}>
         <colgroup>{visibleColumns.map(column => <col key={column.id} style={{ width: `${column.widthPercent}%` }} />)}</colgroup>
-        <thead><tr>{visibleColumns.map(column => <th key={column.id} {...columnReorder.dropProps(column.key)} data-column-key={column.key} className={column.key === '__actions' ? 'actions-col' : column.key === '__completed' ? 'complete-col' : column.key === '__color' ? 'color-col' : ''}>{columnReorder.handle(column)}{column.label}{column.key === '__select' && <input type="checkbox" aria-label="בחירת כל המשימות המסוננות לסיכום" checked={rows.length > 0 && rows.every(row => selectedIds.includes(row.task.id))} onChange={event => setSelectedIds(event.target.checked ? rows.map(row => row.task.id) : [])} />}</th>)}</tr></thead>
+        <thead><tr>{visibleColumns.map(column => <th key={column.id} {...columnReorder.dropProps(column.key)} data-column-key={column.key} className={column.key === '__actions' ? 'actions-col' : column.key === '__completed' ? 'complete-col' : column.key === '__color' ? 'color-col' : ''}>{columnReorder.handle(column)}{column.label}{canUpdate && <span role="separator" aria-orientation="vertical" aria-label={`שינוי רוחב עמודה ${column.label}`} aria-valuenow={Math.round(column.widthPercent)} aria-valuemin={1} aria-valuemax={99} tabIndex={0} className="task-column-resizer" onKeyDown={event=>{if(!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();const source=percentageTaskColumns(workspace.taskColumns).find(item=>item.id===column.id);if(source)setWorkspace(current=>({...current,taskColumns:resizeTaskColumn(current.taskColumns,column.id,Math.max(1,Math.min(99,source.widthPercent+(event.key==='ArrowLeft'?1:-1))))}))}} onPointerDown={event=>{event.preventDefault();event.stopPropagation();const target=event.currentTarget;target.setPointerCapture(event.pointerId);const x=event.clientX;const columns=workspace.taskColumns;const source=percentageTaskColumns(columns).find(item=>item.id===column.id);const width=tableRef.current?.querySelector('table')?.getBoundingClientRect().width || 1;const move=(next:PointerEvent)=>{if(source)setWorkspace(current=>({...current,taskColumns:resizeTaskColumn(columns,column.id,Math.max(1,Math.min(99,source.widthPercent+(x-next.clientX)/width*100)))}))};const end=()=>{target.removeEventListener('pointermove',move);target.removeEventListener('pointerup',end);target.removeEventListener('pointercancel',end)};target.addEventListener('pointermove',move);target.addEventListener('pointerup',end);target.addEventListener('pointercancel',end)}} />}{column.key === '__select' && <input type="checkbox" aria-label="בחירת כל המשימות המסוננות לסיכום" checked={rows.length > 0 && rows.every(row => selectedIds.includes(row.task.id))} onChange={event => setSelectedIds(event.target.checked ? rows.map(row => row.task.id) : [])} />}</th>)}</tr></thead>
         <tbody>
           {rows.map(({ task, depth }, index) => <Fragment key={task.id}>{groupBy !== 'none' && (index === 0 || (groupBy === 'assignee' ? rows[index - 1].task.assigneeId !== task.assigneeId : rows[index - 1].task.projectId !== task.projectId)) && <tr className="task-group-row"><th colSpan={Math.max(1, visibleColumns.length)}>{groupBy === 'assignee' ? workspace.team.find(member => member.id === task.assigneeId)?.name || 'ללא אחראי' : workspace.projects.find(project => project.id === task.projectId)?.name || 'ללא פרויקט'} · {rows.filter(row => groupBy === 'assignee' ? row.task.assigneeId === task.assigneeId : row.task.projectId === task.projectId).length}</th></tr>}<tr key={task.id} data-task-id={task.id} className={`${task.parentId ? 'subtask-row' : ''} ${isCompleted(task) ? 'completed-row' : ''} ${focusTaskId === task.id ? 'focused-task-row' : ''}`} style={{ borderInlineStartColor: task.colorTag ? taskColor(task.colorTag).hex : 'transparent' }}>
             {visibleColumns.map((column) => <td key={column.id} data-column-key={column.key} className={column.key === '__completed' ? 'complete-cell' : column.key === '__color' ? 'color-cell' : column.key === '__actions' ? 'task-actions-cell' : ''}>
@@ -412,8 +411,8 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
                 : column.key === '__completed' ? <input type="checkbox" aria-label={isCompleted(task) ? `שחזור ${task.title} לאזור הפעיל` : `סימון ${task.title} כבוצעה`} checked={isCompleted(task)} disabled={!canStatus} onChange={(e) => toggleTaskCompleted(task, e.target.checked)} />
                 : column.key === '__color' ? <label className="task-color-picker"><span className="color-dot" style={{ backgroundColor: taskColor(task.colorTag).hex }} /><TaskColorSelect label="צבע" ariaLabel={`צבע קטלוג עבור ${task.title}`} disabled={!canUpdate} value={task.colorTag || ''} onValueChange={value => updateTask(task.id, { colorTag: value || undefined })}/></label>
                 : column.key === '__project' ? <div className="task-project-cell"><CreatableSelect className="cell-input" label="פרויקט" ariaLabel={`פרויקט עבור ${task.title}`} disabled={!canUpdate} value={task.projectId || ''} onValueChange={value => changeTaskProject(task.id, value || undefined)} emptyOption={{ value: '', label: 'ללא פרויקט' }} options={workspace.projects.map(project => ({ value: project.id, label: `${project.name} — ${project.address || 'כתובת חסרה'}` }))} extraFields={[{ key: 'address', label: 'כתובת הפרויקט', required: true }]} onCreate={canCreateProjects && canUpdate ? (name, details) => { const id = uid('project'); setWorkspace(current => ({ ...current, projects: [...current.projects, { id, name, address: details.address.trim(), clientIds: [], status: 'בתכנון', progress: 0, createdAt: nowIso() }] })); return id } : undefined} />{task.projectId && onProject && <button type="button" className="text-button" onClick={() => onProject(task.projectId!)}>פתיחה</button>}</div>
-                : column.key === '__actions' ? (<div className="task-row-actions"><button type="button" className="secondary" onClick={() => setDetailsId(task.id)}>פרטי משימה ומייל</button><button className="secondary" onClick={() => setCommentTask(task)}>תגובות</button>{canUpdate && task.projectId && <button className="secondary" onClick={() => setContactTask(task)}>הקצאה לאיש קשר</button>}{canCreate && <button type="button" className="secondary task-action-btn" onClick={() => setCreatingFor({ parentId: task.id })}><Plus /> תת-משימה</button>}{canDelete && <DeleteButton message={`למחוק את המשימה "${task.title}" וכל תתי-המשימות שלה?`} onConfirm={() => removeTask(task.id)} />}</div>)
-                : column.key === 'title' ? <div><input className="cell-input task-title-input" disabled={!canUpdate} aria-label="שם משימה" style={{ paddingInlineStart: 8 + Math.min(depth, 8) * 22 }} value={task.title} onChange={(e) => updateTask(task.id, { title: e.target.value })} />{task.completedAt && <small className="task-completion-meta">הושלם: {dateLabel(task.completedAt)}{task.completedBy && ` · ${workspace.team.find(member => member.id === task.completedBy)?.name || 'משתתף חיצוני'}`}</small>}<TaskCommentPreview orgId={orgId} taskId={task.id} workspace={workspace} onOpen={() => setCommentTask(task)} />{task.sourceEmail && <small className="task-completion-meta">מקור Gmail: <bdi>{task.sourceEmail.messageId}</bdi></small>}</div>
+                : column.key === '__actions' ? (<div className="task-row-actions"><button type="button" className="secondary" onClick={() => setDetailsId(task.id)}>פרטי משימה ומייל</button><button className="secondary" onClick={() => setCommentTask(task)}>תגובות</button>{canUpdate && <button className="secondary" onClick={() => setContactTask(task)}>הקצאה לאיש קשר</button>}{canCreate && <button type="button" className="secondary task-action-btn" onClick={() => setCreatingFor({ parentId: task.id })}><Plus /> תת-משימה</button>}{canDelete && <DeleteButton message={`למחוק את המשימה "${task.title}" וכל תתי-המשימות שלה?`} onConfirm={() => removeTask(task.id)} />}</div>)
+                : column.key === 'title' ? <div><input className="cell-input task-title-input" disabled={!canUpdate} aria-label="שם משימה" style={{ paddingInlineStart: 8 + Math.min(depth, 8) * 22 }} value={task.title} onChange={(e) => updateTask(task.id, { title: e.target.value })} />{task.completedAt && <small className="task-completion-meta">הושלם: {dateLabel(task.completedAt)}{task.completedBy && ` · ${workspace.team.find(member => member.id === task.completedBy)?.name || 'משתתף חיצוני'}`}</small>}<TaskCommentPreview orgId={orgId} taskId={task.id} workspace={workspace} onOpen={() => setCommentTask(task)} />{task.sourceEmail && <button type="button" className="text-button task-completion-meta" onClick={() => {setDetailsTab('mail');setDetailsId(task.id)}}>{task.sourceEmail.subject || "התכתבות מקורית"}{task.sourceEmail.from ? ` · ${task.sourceEmail.from}` : ""}</button>}</div>
                 : column.type === 'status' ? <CreatableSelect label="סטטוס" ariaLabel={`${column.label} עבור ${task.title}`} className="cell-input" disabled={!canStatus} value={fieldValue(task, column, workspace)} onValueChange={value => editCell(task, column, value)} options={textChoices(workspace.taskStatuses)} onCreate={canCreate && canUpdate ? (name) => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} />
                 : column.type === 'member' ? <InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} className="cell-input" disabled={!canUpdate} ariaLabel={`${column.label} עבור ${task.title}`} value={fieldValue(task, column, workspace)} onValueChange={value => editCell(task, column, value)} />
                 : column.type === 'time' ? <input className="cell-input" type="time" disabled={!canUpdate} aria-label={`${column.label} עבור ${task.title}`} value={fieldValue(task, column, workspace)} onChange={event => editCell(task, column, event.target.value)} />
@@ -431,15 +430,16 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
     </div>
 
     {commentTask && <Modal title={`תגובות — ${commentTask.title}`} onClose={() => setCommentTask(null)}><TaskComments team={workspace.team} orgId={orgId} taskId={commentTask.id} canComment={canStatus} /></Modal>}
-    {contactTask && <TaskContactAssignment task={contactTask} workspace={workspace} setWorkspace={setWorkspace} canCreateContacts={canCreateContacts} orgId={orgId} canInvite={canInviteExternal} onContact={onContact} onClose={() => setContactTask(null)} />}
-    {detailsId && workspace.tasks.find(task => task.id === detailsId) && <TaskDetails task={workspace.tasks.find(task => task.id === detailsId)!} workspace={workspace} setWorkspace={setWorkspace} orgId={orgId} canEdit={canUpdate} canCreateContact={canCreateContacts} canCreateProfession={canCreate} canSendMail={canSendMail} onClose={() => setDetailsId('')} />}
+    {editingTemplates && <TaskTemplates workspace={workspace} setWorkspace={setWorkspace} onClose={()=>setEditingTemplates(false)}/>}
+    {contactTask && <TaskContactAssignment task={contactTask} workspace={workspace} setWorkspace={setWorkspace} canCreateContacts={canCreateContacts} orgId={orgId} canInvite={canInviteExternal} onContact={onContact} canSend={canSendMail} onNotify={()=>{setNotifyId(contactTask.id);setDetailsId(contactTask.id)}} onClose={() => setContactTask(null)} />}
+    {detailsId && workspace.tasks.find(task => task.id === detailsId) && <TaskDetails initialTab={detailsTab} task={workspace.tasks.find(task => task.id === detailsId)!} workspace={workspace} setWorkspace={setWorkspace} orgId={orgId} canEdit={canUpdate} canCreateContact={canCreateContacts} canCreateProfession={canCreate} canSendMail={canSendMail} initialNotify={notifyId===detailsId} onClose={() => {setDetailsId('');setNotifyId('');setDetailsTab('details')}} />}
     {canCreate && creatingFor && <Modal title={creatingFor.parentId ? 'תת-משימה חדשה' : 'משימה חדשה'} onClose={() => setCreatingFor(null)} wide>
       <form className="form-grid two-col" onSubmit={submitTask}>
         {selectedParent && <div className="task-parent-note full"><strong>תת-משימה של:</strong> {selectedParent.title}</div>}
         <Field label="שם המשימה"><input name="title" required autoFocus /></Field>
-        {!projectId && !selectedParent && <BusinessRecordPicker kind="project" label="פרויקט" name="projectId" workspace={workspace} setWorkspace={setWorkspace} value={newProjectId || defaultProjectId} onChange={setNewProjectId} canCreate={canCreateProjects} />}
+        {!projectId && !selectedParent && <BusinessRecordPicker kind="project" label="פרויקט" name="projectId" workspace={workspace} setWorkspace={setWorkspace} value={newProjectId} onChange={setNewProjectId} canCreate={canCreateProjects} />}
         <Field label="אחראי פנימי"><InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="assigneeId" /></Field>
-        <BusinessRecordPicker kind="contact" label="איש קשר חיצוני" name="externalContactId" workspace={workspace} setWorkspace={setWorkspace} projectId={projectId || newProjectId || defaultProjectId} value={newContactId} onChange={setNewContactId} canCreate={canCreateContacts} />
+        <BusinessRecordPicker kind="contact" label="איש קשר חיצוני" name="externalContactId" workspace={workspace} setWorkspace={setWorkspace} projectId={selectedParent?.projectId || projectId || newProjectId} value={newContactId} onChange={setNewContactId} canCreate={canCreateContacts} />
 
         <Field label="סטטוס"><CreatableSelect label="סטטוס" name="status" defaultValue={workspace.taskStatuses[0] || 'טרם התחיל'} options={textChoices(workspace.taskStatuses)} onCreate={canCreate && canUpdate ? (name) => { setWorkspace(current => createTaskStatus(current, name)); return name } : undefined} /></Field>
         <Field label="עדיפות"><BusinessSelect family="priority" label="עדיפות" legacy={workspace.tasks.map(task => task.priority)} name="priority" defaultValue="רגילה" /></Field>
@@ -453,7 +453,8 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
         <ProfessionPicker workspace={workspace} setWorkspace={setWorkspace} projectId={projectId || newProjectId} value={newProfession} onChange={setNewProfession} name="taskProfession" canCreate={canCreate} />
         {workspace.taskColumns.filter(column => column.key.startsWith('custom.') && !isProfessionColumn(column)).map(column => <Field key={column.id} label={column.label}>{column.type === 'priority' ? <BusinessSelect family="priority" label={column.label} name={column.key} emptyOption={{value:'',label:'ללא'}} legacy={workspace.tasks.map(task=>task.custom?.[column.key.slice(7)] || '')} /> : column.type === 'status' ? <CreatableSelect label={column.label} name={column.key} emptyOption={{value:'',label:'ללא'}} options={textChoices(workspace.taskStatuses)} onCreate={canCreate && canUpdate ? name=>{setWorkspace(current=>createTaskStatus(current,name));return name} : undefined} /> : taskColumnChoices(column, workspace) !== undefined ? <CreatableSelect label={column.label} name={column.key} emptyOption={{ value: '', label: 'ללא' }} options={textChoices(taskColumnChoices(column, workspace)!)} onCreate={canCreate && canUpdate ? (name) => { setWorkspace(current => createColumnOption(current, column.id, name)); return name } : undefined} /> : <input name={column.key} />}</Field>)}
         <Field label="תיאור"><textarea name="description" rows={4} /></Field>
-        {scheduleError && <p role="alert" className="error-banner full">{scheduleError}</p>}<div className="form-actions full"><small>שמירה פנימית — ללא שליחת הודעה</small><button type="button" className="secondary" onClick={() => setCreatingFor(null)}>ביטול</button><button className="primary"><Plus /> יצירת {creatingFor.parentId ? 'תת-משימה' : 'משימה'}</button></div>
+        {canSendMail && <label className="full"><input type="checkbox" name="notifyExternal" disabled={!newContactId} /> שליחת הודעה לאחראי החיצוני</label>}
+        {scheduleError && <p role="alert" className="error-banner full">{scheduleError}</p>}<div className="form-actions full"><button type="button" className="secondary" onClick={() => setCreatingFor(null)}>ביטול</button><button className="primary"><Plus /> יצירת {creatingFor.parentId ? 'תת-משימה' : 'משימה'}</button></div>
       </form>
     </Modal>}
   </div>

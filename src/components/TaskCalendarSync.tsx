@@ -52,8 +52,8 @@ export default function TaskCalendarSync({ orgId, userId, workspace, enabled, re
     return () => { active = false; window.clearTimeout(timer) }
   }, [signature, ready, enabled, attempt, orgId])
   if (!enabled || orgId === 'local') return null
-  if (!ready) return <div className="info-banner task-google-sync" role="status">סנכרון משימות ל-Google Calendar ממתין לשמירת השינויים.</div>
+  if (!ready) return null
   if (state === 'pending') return <div className="error-banner task-google-sync" role="alert">המשימות נשמרו במערכת. סנכרון Google Calendar ממתין: {error} <button type="button" className="secondary" onClick={() => setAttempt(value => value + 1)}>ניסיון סנכרון משימות נוסף</button></div>
-  if (state === 'disconnected') return <div className="info-banner task-google-sync" role="status">כדי להציג משימות ב-Google Calendar, חברו את חשבון Google בהגדרות.</div>
-  return <div className="info-banner task-google-sync" role="status">{state === 'busy' ? 'מסנכרן תאריכי משימות ל-Google Calendar שלך...' : state === 'saved' ? 'תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.' : 'ממתין לסנכרון תאריכי המשימות ל-Google Calendar שלך.'}</div>
+  if (state === 'disconnected') return null
+  return null
 }

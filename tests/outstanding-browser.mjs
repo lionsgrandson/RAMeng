@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {join,resolve} from 'node:path'
+import {mkdir,writeFile} from 'node:fs/promises'
+import {createServer} from 'vite'
+const {chromium}=createRequire(join(resolve(process.env.RAMENG_TEST_BROWSER_RUNTIME || 'artifacts/qa-runtime'),'package.json'))('playwright')
+const base='http://127.0.0.1:4191',results=[]
+const server=await createServer({configFile:'tests/qa.config.mjs',server:{port:4191,strictPort:true}});await server.listen()
+const browser=await chromium.launch({headless:true})
+async function scenario(name,run,route='tasks',width=1440){
+ const context=await browser.newContext({viewport:{width,height:950}}),page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(60000)
+ const errors=[];page.on('pageerror',error=>errors.push(error.message))
+ await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
+ try{await page.goto(base+'/#app?page='+route);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error)});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/outstanding-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
+}
+const save=async page=>{await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor()}
+try{
+ await mkdir('artifacts/audit',{recursive:true})
+ await scenario('mail navigation preserves rows, filters, pagination cache and request count; failed refresh keeps rows',async page=>{
+  await page.locator('.mailbox-row').waitFor();await page.getByLabel('סינון לפי מצב קריאה').selectOption('unread')
+  const count=await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests')))
+  await page.locator('.sidebar').getByRole('button',{name:/^משימות/}).click();await page.getByRole('button',{name:'משימה חדשה',exact:true}).waitFor()
+  await page.locator('.sidebar').getByRole('button',{name:/^תיבת דואר נכנס/}).click();await page.locator('.mailbox-row').waitFor()
+  assert.equal(await page.getByLabel('סינון לפי מצב קריאה').inputValue(),'unread');assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),count)
+  await page.reload();await page.locator('.mailbox-row').waitFor();assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),count)
+  await page.evaluate(()=>localStorage.setItem('qa-inbox-error','1'));await page.getByRole('button',{name:'רענון',exact:true}).click();await page.getByText('תקלה זמנית בדואר',{exact:true}).waitFor();assert.equal(await page.locator('.mailbox-row').count(),1)
+ },'inbox')
+ await scenario('email task without project exposes both assignments and preserves original correspondence',async page=>{
+  await page.locator('.mailbox-row').click();await page.getByRole('button',{name:'יצירת משימה מהמייל',exact:true}).click();const form=page.getByRole('dialog',{name:'בדיקה ואישור משימה מהמייל'})
+  assert.equal(await form.getByLabel('פרויקט למשימה',{exact:true}).inputValue(),'');assert.equal(await form.getByLabel('אחראי פנימי',{exact:true}).isEnabled(),true)
+  await form.getByLabel('איש קשר חיצוני',{exact:true}).selectOption('qa-client');await form.getByLabel('כותרת המשימה').fill('Email without project')
+  assert.equal(await form.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני'}).isChecked(),false)
+  await form.getByRole('button',{name:'אישור ויצירת משימה'}).click();await form.waitFor({state:'hidden'});await save(page)
+  const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer'))),task=state.tasks.find(task=>task.title==='Email without project')
+  assert.ok(!task.projectId);assert.equal(task.externalContactId,'qa-client');assert.equal(task.sourceEmail.messageId,'qa-mail');assert.equal(task.sourceEmail.subject,'מייל בדיקה');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
+ },'inbox')
+ await scenario('external selectors restrict project contacts and require resolving a changed project',async page=>{
+  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await page.getByLabel('שם המשימה',{exact:true}).fill('Seed');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page);await page.evaluate(()=>{const key='rameng-qa-developer',w=JSON.parse(localStorage.getItem(key));w.contacts.push({id:'unrelated',name:'Unrelated contact',email:'other@example.test',tags:[],status:'פעיל'});w.projects.push({id:'other-project',name:'Other project',clientIds:['unrelated'],status:'בתכנון',address:'QA'});localStorage.setItem(key,JSON.stringify(w))});await page.reload();await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();const form=page.getByRole('dialog',{name:'משימה חדשה',exact:true})
+  const external=form.getByLabel('איש קשר חיצוני',{exact:true});await external.selectOption('unrelated');await form.getByLabel('פרויקט',{exact:true}).selectOption('qa-project')
+  await form.getByLabel('שם המשימה',{exact:true}).fill('Resolve assignment');await form.getByRole('button',{name:'יצירת משימה',exact:true}).click();await form.getByRole('alert').waitFor();assert.equal(await form.isVisible(),true)
+  await external.selectOption('qa-client');assert.equal(await external.locator('option[value="unrelated"]').count(),0);await form.getByRole('button',{name:'יצירת משימה',exact:true}).click();await form.waitFor({state:'hidden'})
+  await save(page);const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')));assert.equal(state.tasks.find(task=>task.title==='Resolve assignment').externalContactId,'qa-client')
+ })
+ await scenario('task templates remain editable and instances preserve their own identity',async page=>{
+  await page.getByRole('button',{name:'תבניות משימות',exact:true}).click();let form=page.getByRole('dialog',{name:'תבניות משימות',exact:true})
+  await form.getByRole('button',{name:'תבנית חדשה',exact:true}).click();await form.getByLabel('שם תבנית',{exact:true}).fill('QA template')
+  await form.getByRole('button',{name:'הוספת משימה לתבנית',exact:true}).click();await form.getByLabel('שם משימה',{exact:true}).fill('Controlled template task')
+  await form.getByRole('button',{name:'סיום',exact:true}).click();await save(page)
+  const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer'))),template=state.checklistTemplates.find(item=>item.name==='QA template')
+  await page.goto(base+'/#app?page=projects&project=qa-project&tab=tasks');await page.getByLabel('החלת צ׳ק ליסט',{exact:true}).selectOption(template.id);await save(page)
+  let data=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer'))),task=data.tasks.find(item=>item.title==='Controlled template task');assert.ok(task);assert.notEqual(task.id,template.items[0].id)
+  await page.locator(`[data-task-id="${task.id}"]`).getByLabel('שם משימה',{exact:true}).fill('Edited project instance');await save(page)
+  data=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')));assert.equal(data.checklistTemplates.find(item=>item.id===template.id).items[0].title,'Controlled template task')
+ })
+ await scenario('Drive share closes only after success and PDF version upload targets the existing file',async page=>{
+  await page.getByRole('button',{name:'יצירת תיקייה חדשה',exact:true}).click();await page.getByText('התיקייה חוברה',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'שיתוף קובץ',exact:true}).first().click();const dialog=page.getByRole('dialog',{name:/שיתוף/});await dialog.getByLabel('מייל לשיתוף Drive').fill('qa@example.test')
+  await page.evaluate(()=>localStorage.setItem('qa-share-error','1'));await dialog.getByRole('button',{name:'שיתוף ושליחת הודעה',exact:true}).click();await dialog.getByRole('alert').waitFor();assert.equal(await dialog.isVisible(),true)
+  await page.evaluate(()=>localStorage.removeItem('qa-share-error'));await dialog.getByRole('button',{name:'שיתוף ושליחת הודעה',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('qa-drive-permissions'))).length,1)
+  await page.getByRole('button',{name:'העלאת גרסת PDF',exact:true}).click();await page.getByRole('dialog',{name:/העלאת גרסה/}).waitFor()
+  await page.getByLabel('PDF מעודכן').setInputFiles({name:'edited.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 edited QA')});await page.getByText('גרסת ה-PDF עודכנה',{exact:true}).waitFor()
+  const payload=JSON.parse(await page.evaluate(()=>localStorage.getItem('qa-drive-version-upload')));assert.equal(payload.fileId,'qa-plan');assert.equal(payload.expectedVersion,'1')
+ },'projects&project=qa-project&tab=drive')
+ for(const width of [390,768,1440])await scenario(`task resizing persists and RTL fits at ${width}px`,async page=>{
+  const handle=page.getByRole('separator',{name:/שינוי רוחב עמודה/}).first();await handle.focus();const before=await handle.getAttribute('aria-valuenow');await handle.press('ArrowLeft');assert.notEqual(await handle.getAttribute('aria-valuenow'),before);await save(page)
+  const columns=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).taskColumns);await page.reload();await page.getByRole('separator',{name:/שינוי רוחב עמודה/}).first().waitFor();assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).taskColumns),columns)
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
+ },'tasks',width)
+}finally{await browser.close();await server.close();await writeFile('artifacts/audit/outstanding-browser.json',JSON.stringify({at:new Date().toISOString(),results},null,2))}
+if(results.some(row=>!row.passed))process.exitCode=1

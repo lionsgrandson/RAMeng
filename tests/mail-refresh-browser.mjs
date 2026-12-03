@@ -16,7 +16,7 @@ try {
       if (url.pathname.startsWith('/api/')) {
         if (url.pathname.includes('/gmail/')) reads++
         if (reconnect && url.pathname.includes('/gmail/')) return route.fulfill({status:409,json:{error:'Reconnect Google',category:'reconnect_required'}})
-        const body = url.pathname.endsWith('/changes') ? {historyId:'123',changed:true,reset:false}
+        const body = url.pathname.endsWith('/status') ? {google:{connected:true,email:'qa@example.test'}} : url.pathname.endsWith('/changes') ? {historyId:'123',changed:true,reset:false}
           : url.pathname.endsWith('/unread') ? {unreadCount:8}
           : url.pathname.endsWith('/inbox') ? {messages:[],historyId:'123',unreadCount:8,nextPageToken:''}
           : url.pathname.includes('/thread') ? {messages:[]}
@@ -33,6 +33,7 @@ try {
     if (mode === 'unread') await page.locator('output').filter({hasText:'8:false'}).waitFor()
     else await refresh.waitFor({state:'visible'})
     await page.waitForFunction(() => !document.querySelector('button.secondary')?.disabled)
+    if(mode==='mailbox')await page.getByText(/סנכרון אחרון:/).waitFor()
     const initial = reads
     assert.ok(initial > 0,`${mode}: initial load`)
     await page.clock.runFor(interval-1000)

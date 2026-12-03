@@ -16,7 +16,7 @@ async function openPdfInFoxit(options) {
   const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
   const relative = ['Foxit Software/Foxit PDF Reader/FoxitPDFReader.exe', 'Foxit Software/Foxit Reader/FoxitReader.exe']
   const executable = roots.flatMap(root => relative.map(item => path.join(root, item))).find(item => fs.existsSync(item))
-  if (!executable) throw new Error('Foxit Reader אינו מותקן במיקום הרגיל. התקינו אותו או פתחו את ה-PDF באמצעות הקישור הרגיל.')
+  if (!executable && !options.openPath) throw new Error('לא נמצא עורך PDF. הורידו ופתחו את הקובץ במחשב.')
   const response = await options.fetch(url, { redirect: 'error' })
   if (!response.ok) throw new Error('הורדת הקובץ המאובטח נכשלה')
   const limit = 100 * 1024 * 1024
@@ -35,6 +35,7 @@ async function openPdfInFoxit(options) {
   const filename = `${randomUUID()}.pdf`
   const target = path.join(options.directory, filename)
   fs.writeFileSync(target, data)
+  if(options.openPath){const error=await options.openPath(target);if(error)throw Error('פתיחת ה-PDF נכשלה. בדקו עורך PDF מותקן.');return}
   await new Promise((resolve, reject) => {
     const child = spawn(executable, [target], { shell: false, detached: true, windowsHide: false, stdio: 'ignore' })
     child.once('error', reject); child.once('spawn', () => { child.unref(); resolve() })

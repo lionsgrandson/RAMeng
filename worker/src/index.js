@@ -1,6 +1,7 @@
 import { upstreamFetch, upstreamJson, gmailUnreadResponse } from './upstream.js'
 import {handleDraftV2,handleDraftList} from './mailDrafts.js'
 import {resolveDraftIdentity,claimDraft,finishDraft,beginSend,finishSend,staleDraft} from './mailStore.js'
+import { eligibleAssignment, accessHash, taskAccess } from './taskAccess.js'
 import { mailRecipients } from '../../shared/mailRecipients.js'
 import { runTaskDeliveries } from './taskDelivery.js'
 import { mailRewriteConfig, rewriteMail } from './mailRewrite.js'
@@ -743,7 +744,19 @@ async function handleGmailChanges(request, env, config) {
   const result = await response.json()
   // A changed mailbox is re-listed in the active view only, bounded to 20 messages.
   // Never advance past unconsumed history; the refreshed listing supplies a new cursor.
-  return apiJson(request, { changed: !!result.history?.length || !!result.nextPageToken, reset: false, historyId: result.nextPageToken ? cursor : result.historyId || cursor })
+  const removedIds=[],inboxRemovedIds=[],readStates=[]
+  for(const item of result.history || []) {
+    for(const row of item.messagesDeleted || [])removedIds.push(row.message.id)
+    for(const row of item.labelsRemoved || []) {
+      if(row.labelIds?.includes('INBOX'))inboxRemovedIds.push(row.message.id)
+      if(row.labelIds?.includes('UNREAD'))readStates.push({id:row.message.id,unread:false})
+    }
+    for(const row of item.labelsAdded || []) {
+      if(row.labelIds?.includes('TRASH'))removedIds.push(row.message.id)
+      if(row.labelIds?.includes('UNREAD'))readStates.push({id:row.message.id,unread:true})
+    }
+  }
+  return apiJson(request, { changed: !!result.history?.length || !!result.nextPageToken, reset: false, historyId: result.nextPageToken ? cursor : result.historyId || cursor,removedIds,inboxRemovedIds,readStates })
 }
 
 async function handleTaskNotifications(request, env, config) {
@@ -764,6 +777,7 @@ async function handleTaskNotifications(request, env, config) {
 function taskDeliveryDependencies(env, config, admin) {
   return {
     authorized: async row => {
+      if(row.access_hash && (row.access_revoked_at || Date.parse(row.access_expires_at)<=Date.now()))return false
       const member = await admin.from('memberships').select('role,permissions').eq('org_id',row.org_id).eq('user_id',row.sender_id).maybeSingle()
       if (member.error) throw new Error('לא ניתן לאמת את הרשאות השולח')
       if (!member.data || member.data.role === 'external' || !rolePermissionAllowed(member.data.role,member.data.permissions,'communication','create') || !['create','edit'].some(action => rolePermissionAllowed(member.data.role,member.data.permissions,'tasks',action))) return false
@@ -771,7 +785,7 @@ function taskDeliveryDependencies(env, config, admin) {
       if (workspace.error) throw new Error('לא ניתן לאמת את המשימה לפני השליחה')
       const task = workspace.data?.data?.tasks?.find(task => task.id === row.task_id)
       const contact = workspace.data?.data?.contacts?.find(contact => contact.id === task?.externalContactId)
-      return !!task && contact?.id === row.contact_id && contact.email?.trim().toLowerCase() === row.recipient.toLowerCase()
+      return eligibleAssignment(workspace.data?.data,task,contact) && contact?.id === row.contact_id && contact.email?.trim().toLowerCase() === row.recipient.toLowerCase()
     },
     connect: senderId => validGoogleAccessToken(env,config,senderId),
     send: async row => {
@@ -804,12 +818,17 @@ async function handleTaskDeliveries(request, env, config) {
     const result = await admin.from('task_deliveries').select('*').eq('id',cleanString(body.id)).eq('org_id',orgId).eq('sender_id',user.id).eq('task_id',taskId).maybeSingle()
     if (result.error || !result.data) throw Object.assign(new Error('השליחה אינה זמינה'),{status:404})
     const row = result.data
+    if (body.action === 'revoke') {
+      const revoked=await admin.from('task_deliveries').update({access_revoked_at:new Date().toISOString()}).eq('id',row.id)
+      if(revoked.error)throw Object.assign(new Error('ביטול הגישה נכשל'),{status:502})
+      return apiJson(request,{ok:true})
+    }
     if (!['pending','failed'].includes(row.state) || row.revision !== body.revision) throw Object.assign(new Error('השליחה כבר בטיפול או השתנתה. רעננו לפני פעולה נוספת.'),{status:409})
-    let update = {state:'cancelled',revision:row.revision+1,error:null}
+    let update = {state:'cancelled',revision:row.revision+1,error:null,access_revoked_at:new Date().toISOString()}
     if (body.action === 'reschedule') {
       const date = Date.parse(body.scheduledAt)
       if (!Number.isFinite(date) || date <= Date.now()) throw Object.assign(new Error('יש לבחור מועד עתידי'),{status:400})
-      update = {...update,state:'pending',scheduled_at:new Date(date).toISOString(),next_attempt_at:new Date(date).toISOString()}
+      update = {...update,state:'pending',scheduled_at:new Date(date).toISOString(),next_attempt_at:new Date(date).toISOString(),access_revoked_at:null,access_expires_at:new Date(date+30*86400000).toISOString()}
     } else if (body.action !== 'cancel') throw Object.assign(new Error('פעולה אינה תקינה'),{status:400})
     const saved = await admin.from('task_deliveries').update(update).eq('id',row.id).eq('revision',row.revision).in('state',['pending','failed']).select('id')
     if (saved.error || !saved.data?.length) throw Object.assign(new Error('מצב השליחה השתנה. רעננו.'),{status:409})
@@ -819,11 +838,13 @@ async function handleTaskDeliveries(request, env, config) {
   if (state.error) throw Object.assign(new Error('לא ניתן לבדוק את שמירת המשימה'),{status:502})
   const task = state.data?.data?.tasks?.find(task => task.id === taskId)
   const contact = state.data?.data?.contacts?.find(contact => contact.id === task?.externalContactId)
-  if (!task || !contact || !validEmail(contact.email) || contact.id !== body.contactId || contact.email.trim().toLowerCase() !== cleanString(body.recipient).toLowerCase()) throw Object.assign(new Error('יש לשמור את המשימה ואיש הקשר לפני אישור השליחה'),{status:409})
+  if (!eligibleAssignment(state.data?.data,task,contact) || !validEmail(contact.email) || contact.id !== body.contactId || contact.email.trim().toLowerCase() !== cleanString(body.recipient).toLowerCase()) throw Object.assign(new Error('יש לשמור את המשימה ואיש הקשר לפני אישור השליחה'),{status:409})
   const subject = cleanString(body.subject); const text = cleanString(body.body)
   const date = body.scheduledAt ? Date.parse(body.scheduledAt) : Date.now()
-  if (!subject || subject.length > 250 || !text || text.length > 10000 || !Number.isFinite(date) || (body.scheduledAt && date <= Date.now()) || !/^[0-9a-f-]{36}$/i.test(body.requestKey)) throw Object.assign(new Error('יש לבדוק נושא, תוכן ומועד שליחה'),{status:400})
-  const row = {org_id:orgId,sender_id:user.id,task_id:taskId,contact_id:contact.id,recipient:contact.email.trim(),subject,body:text,request_key:body.requestKey,scheduled_at:new Date(date).toISOString()}
+  if (!subject || subject.length > 250 || !text || text.length > 9500 || !Number.isFinite(date) || (body.scheduledAt && date <= Date.now()) || !/^[0-9a-f-]{36}$/i.test(body.requestKey)) throw Object.assign(new Error('יש לבדוק נושא, תוכן ומועד שליחה'),{status:400})
+  const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
+  const link=`${PRODUCTION_APP_URL}/#task-access=${token}`
+  const row = {org_id:orgId,sender_id:user.id,task_id:taskId,contact_id:contact.id,recipient:contact.email.trim(),subject,body:text+'\n\nפתיחת המשימה ושליחת תגובה:\n'+link,request_key:body.requestKey,scheduled_at:new Date(date).toISOString(),access_hash:await accessHash(token),access_expires_at:new Date(date+30*86400000).toISOString()}
   const saved = await admin.from('task_deliveries').upsert(row,{onConflict:'org_id,sender_id,request_key',ignoreDuplicates:true})
   if (saved.error) throw Object.assign(new Error('שמירת השליחה נכשלה'),{status:502})
   // A repeated request key returns its prior result; it never creates a second send.
@@ -1270,6 +1291,9 @@ async function handleDriveProjectFolder(request, env, config) {
   if (!projectId) throw Object.assign(new Error('חסר מזהה פרויקט'), { status: 400 })
   const key = `drive-project-folder:${user.id}:${projectId}`
   const stored = await env.CONFIG.get(key, 'json')
+  const orgId=body.orgId || request.headers.get('x-rameng-org')
+  await requireOrgAreaAction(request,env,config,user,orgId,'files',['create'])
+  await mailProjectContext(request,env,config,user,{orgId,projectId})
   const requestedId = cleanString(body.folderId)
   const folderId = requestedId || stored?.id
   if (folderId) {
@@ -1298,24 +1322,42 @@ async function handleDriveProjectFolder(request, env, config) {
   if (!searchResponse.ok) throw Object.assign(new Error(localizedExternalError(searchBody.error?.message, 'חיפוש התיקייה ב-Drive נכשל')), { status: searchResponse.status })
   if (searchBody.files?.[0]) { const folder = { id: searchBody.files[0].id, webViewLink: searchBody.files[0].webViewLink || `https://drive.google.com/drive/folders/${searchBody.files[0].id}` }; await env.CONFIG.put(key, JSON.stringify(folder)); return apiJson(request, folder) }
 
-  const response = await googleFetch(env, config, user.id, 'https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
+  const admin=supabaseAdmin(env,config)
+  let reservation=await admin.from('drive_folder_creations').select('folder_id').eq('user_id',user.id).eq('project_id',projectId).maybeSingle()
+  if(reservation.error)throw Object.assign(new Error('לא ניתן להכין תיקייה. נסו שוב.'),{status:502})
+  if(!reservation.data){
+    const generated=await googleFetch(env,config,user.id,'https://www.googleapis.com/drive/v3/files/generateIds?count=1&space=drive&type=files')
+    const ids=await generated.json()
+    if(!generated.ok || !ids.ids?.[0])throw Object.assign(new Error('הכנת התיקייה ב-Drive נכשלה'),{status:502})
+    const saved=await admin.from('drive_folder_creations').upsert({user_id:user.id,project_id:projectId,folder_id:ids.ids[0]},{onConflict:'user_id,project_id',ignoreDuplicates:true})
+    if(saved.error)throw Object.assign(new Error('הכנת התיקייה נכשלה'),{status:502})
+    reservation=await admin.from('drive_folder_creations').select('folder_id').eq('user_id',user.id).eq('project_id',projectId).single()
+  }
+  if(!reservation.data?.folder_id)throw Object.assign(new Error('הכנת התיקייה נכשלה'),{status:502})
+  const reservedId=reservation.data.folder_id
+  let response = await googleFetch(env, config, user.id, 'https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       name,
       mimeType: 'application/vnd.google-apps.folder',
       parents: [parentId],
+      id:reservedId,
       appProperties: { ramengProjectId: projectId },
     }),
   })
+  if(response.status===409)response=await googleFetch(env,config,user.id,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(reservedId)}?fields=id,name,webViewLink,mimeType,trashed&supportsAllDrives=true`)
   const result = await response.json()
-  if (!response.ok) throw Object.assign(new Error(localizedExternalError(result.error?.message, 'יצירת התיקייה ב-Drive נכשלה')), { status: response.status })
+  if (!response.ok || result.trashed) throw Object.assign(new Error(localizedExternalError(result.error?.message, 'יצירת התיקייה ב-Drive נכשלה')), { status: response.status })
   const folder = { id: result.id, webViewLink: result.webViewLink || `https://drive.google.com/drive/folders/${result.id}` }; await env.CONFIG.put(key, JSON.stringify(folder)); return apiJson(request, folder)
 }
 
 async function handleDriveProjectFolderRead(request, env, config) {
   const user = await requireGoogleAreaAction(request, env, config, 'files', request.method === 'DELETE' ? 'delete' : 'view')
   const projectId = new URL(request.url).searchParams.get('projectId') || ''
+  const orgId=new URL(request.url).searchParams.get('orgId') || request.headers.get('x-rameng-org')
+  await requireOrgAreaAction(request,env,config,user,orgId,'files',[request.method==='DELETE'?'delete':'view'])
+  await mailProjectContext(request,env,config,user,{orgId,projectId})
   if (request.method === 'DELETE') { await env.CONFIG.delete(`drive-project-folder:${user.id}:${projectId}`); return apiJson(request, { folder: null }) }
   const folder = await env.CONFIG.get(`drive-project-folder:${user.id}:${projectId}`, 'json') || null
   if (folder && await env.CONFIG.get(`drive-protected-folder:${folder.id}`, 'json')) { folder.readOnly = true; folder.protected = true }
@@ -1423,7 +1465,10 @@ async function handleDriveSharing(request, env, config) {
   }
   if (request.method === 'DELETE') return apiJson(request, { ok: true })
   const result = await response.json()
-  if (request.method === 'POST') await env.CONFIG.put(`drive-share:${user.id}:${body.fileId}:${result.id}`, JSON.stringify({ projectId: body.projectId, at: new Date().toISOString() }))
+  if (request.method === 'POST') {
+    if(!result.id)throw Object.assign(new Error('לא התקבל אישור שיתוף. בדקו ב-Drive לפני ניסיון נוסף.'),{status:502})
+    try{await env.CONFIG.put(`drive-share:${user.id}:${body.fileId}:${result.id}`, JSON.stringify({ projectId: body.projectId, at: new Date().toISOString() }))}catch{console.error('Drive share confirmed; revocation tracking pending')}
+  }
   if (request.method === 'GET') result.permissions = await Promise.all((result.permissions || []).map(async permission => ({ ...permission, canRevoke: Boolean(await env.CONFIG.get(`drive-share:${user.id}:${body.fileId}:${permission.id}`, 'json')) && !(permission.permissionDetails || []).some(detail => detail.inherited) })))
   return apiJson(request, result)
 }
@@ -1443,6 +1488,34 @@ async function handleDriveRename(request, env, config) {
   const file = await response.json()
   try { await env.CONFIG.put(`google-read-epoch:${user.id}`, crypto.randomUUID()) } catch { console.error('Drive rename cache invalidation pending') }
   return apiJson(request, { file })
+}
+
+async function handleDriveVersion(request, env, config) {
+  const user=await requireGoogleAreaAction(request,env,config,'files',request.method==='GET'?'view':'edit')
+  const body=request.method==='GET'?Object.fromEntries(new URL(request.url).searchParams):await parseBody(request)
+  if(!/^[a-zA-Z0-9_-]{1,200}$/.test(body.fileId || ''))throw Object.assign(new Error('קובץ לא תקין'),{status:400})
+  await requireOrgAreaAction(request,env,config,user,body.orgId,'files',[request.method==='GET'?'view':'edit'])
+  await mailProjectContext(request,env,config,user,body)
+  const folder=await projectDriveContent(request,env,config,user,body.projectId,body.fileId)
+  const base=`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(body.fileId)}`
+  const metadata=await googleFetch(env,{...config,dailyGoogleRead:false},user.id,`${base}?supportsAllDrives=true&fields=id,name,mimeType,version,modifiedTime,webViewLink,capabilities(canEdit)`)
+  if(!metadata.ok)throw Object.assign(new Error('הקובץ אינו זמין. בדקו הרשאות ב-Drive.'),{status:metadata.status})
+  const current=await metadata.json()
+  if(request.method==='GET')return apiJson(request,{file:current})
+  if(folder.readOnly || current.capabilities?.canEdit===false || current.mimeType!=='application/pdf')throw Object.assign(new Error('ניתן לעדכן כאן PDF עם הרשאת עריכה בלבד'),{status:403})
+  await assertDriveWritable(env,config,user.id,body.fileId)
+  const [file]=validatedAttachments([body.file])
+  const binary=atob(file.data)
+  if(file.type!=='application/pdf' || !binary.startsWith('%PDF-'))throw Object.assign(new Error('בחרו קובץ PDF תקין'),{status:400})
+  if(!body.expectedVersion || String(body.expectedVersion)!==String(current.version))throw Object.assign(new Error('הקובץ השתנה ב-Drive. פתחו שוב את העלאת הגרסה לפני עדכון.'),{status:409})
+  const bytes=Uint8Array.from(binary,char=>char.charCodeAt(0))
+  const etag=metadata.headers.get('etag')
+  // Update content on the same file. Do not replace its name, parents or permissions.
+  const response=await googleFetch(env,config,user.id,`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(body.fileId)}?uploadType=media&supportsAllDrives=true&fields=id,name,mimeType,modifiedTime,webViewLink,version,size`,{method:'PATCH',headers:{'content-type':'application/pdf',...(etag?{'if-match':etag}:{})},body:bytes})
+  if(!response.ok)throw Object.assign(new Error(response.status===412?'הקובץ השתנה בזמן ההעלאה. רעננו ובדקו את הגרסה.':'עדכון ה-PDF נכשל. בדקו את הגרסה ב-Drive לפני ניסיון נוסף.'),{status:response.status})
+  const updated=await response.json()
+  try {await env.CONFIG.put(`google-read-epoch:${user.id}`,crypto.randomUUID())}catch{/* A confirmed write remains successful when listing invalidation is delayed. */}
+  return apiJson(request,{file:updated})
 }
 
 async function handleDriveFolderMutation(request, env, config) {
@@ -2073,6 +2146,7 @@ async function routeApi(request, env) {
   if (path === '/api/users/invite' && request.method === 'POST') return handleUserInvite(request, env, config)
   if (path === '/api/users/password-reset' && request.method === 'POST') return handleUserPasswordReset(request, env, config)
   if (path === '/api/users/delete' && request.method === 'POST') return handleUserDelete(request, env, config)
+  if (path === '/api/task-access' && ['GET','POST'].includes(request.method)) return apiJson(request,await taskAccess(request,supabaseAdmin(env,config),taskDeliveryDependencies(env,config,supabaseAdmin(env,config)).authorized))
   if (path === '/api/integrations/status' && request.method === 'GET') return handleStatus(request, env, config)
   if (path === '/api/google/config' && ['GET', 'PUT'].includes(request.method)) return handleGoogleConfig(request, env, config)
   if (path === '/api/google/auth-url' && request.method === 'GET') return handleGoogleAuthUrl(request, env, config)
@@ -2122,6 +2196,7 @@ async function routeApi(request, env) {
   if (path === '/api/google/drive/sharing' && ['GET','POST','DELETE'].includes(request.method)) return handleDriveSharing(request, env, config)
   if (path === '/api/google/drive/category' && request.method === 'POST') return handleDriveCategory(request, env, config)
   if (path === '/api/google/drive/folder' && ['POST', 'PATCH'].includes(request.method)) return handleDriveFolderMutation(request, env, config)
+  if (path === '/api/google/drive/version' && ['GET','PATCH'].includes(request.method)) return handleDriveVersion(request,env,config)
   if (path === '/api/google/drive/folders' && request.method === 'GET') return handleDriveFolders(request, env, config)
   if (path === '/api/google/drive/picker' && request.method === 'GET') return handleDrivePicker(request, env, config)
   if (path === '/api/google/drive/settings' && ['GET', 'PUT'].includes(request.method)) return handleDriveSettings(request, env, config)

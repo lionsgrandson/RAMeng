@@ -1,6 +1,7 @@
 import { diagnosticContext, appVersion } from './diagnostics'
 import { errorReportingOrganization, reportClientError } from './errorReporting'
 import { getAccessToken, getRuntime } from './backend'
+import { clearMailboxes } from './mailCache'
 
 const pendingStatus = new Map<string, Promise<unknown>>()
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -52,6 +53,17 @@ async function executeRequest<T>(path: string, init: RequestInit, token: string 
     if (path !== '/api/application-errors' && !body.diagnosticQueued && response.status !== 401 && response.status !== 403) void reportClientError(path.split('?')[0], error)
     throw error
   }
+  if (typeof window !== 'undefined') {
+    if(path==='/api/task-deliveries' && init.method==='POST' && (body as unknown as {delivery?:TaskDelivery}).delivery?.state==='sent') {
+      clearMailboxes();window.dispatchEvent(new CustomEvent('rameng-mail-mutation',{detail:{sent:true}}))
+    }
+    if (path === '/api/integrations/status') window.dispatchEvent(new CustomEvent('rameng-mailbox-status',{detail:(body as unknown as IntegrationStatus).google}))
+    if (init.method === 'POST' && ['/api/google/gmail/read','/api/google/gmail/unread','/api/google/gmail/trash','/api/google/gmail/send'].includes(path)) {
+      clearMailboxes()
+      const payload=JSON.parse(String(init.body || '{}'))
+      window.dispatchEvent(new CustomEvent('rameng-mail-mutation',{detail:{threadId:payload.threadId,unread:path.endsWith('/unread'),deleted:path.endsWith('/trash'),sent:path.endsWith('/send'),unreadCount:(body as unknown as {unreadCount?:number}).unreadCount}}))
+    }
+  }
   return body
 }
 
@@ -59,12 +71,12 @@ export interface MailDraft { projectContext?:MailProjectContext;revision?: numbe
 export interface MailProjectContext { orgId: string; projectId: string; taskId?: string | null; categoryIds?: string[] }
 export interface MailSendResult { id: string; threadId: string; associationSaved?: boolean; subject?: string }
 export interface ProjectMailLink extends MailProjectContext { threadId: string; subject: string; from: string; to: string; date: string; snippet: string; incoming?: boolean; unread?: boolean }
-export interface TaskDelivery { id: string; task_id: string; contact_id: string; recipient: string; subject: string; body: string; state: string; scheduled_at: string; sent_at?: string; error?: string; revision: number; gmail_thread_id?: string }
+export interface TaskDelivery { id: string; task_id: string; contact_id: string; recipient: string; subject: string; body: string; state: string; scheduled_at: string; sent_at?: string; error?: string; revision: number; gmail_thread_id?: string; access_hash?:string; access_expires_at?:string; access_revoked_at?:string }
 export const integrationsApi = {
   authContext: () => request<{ isDeveloper: boolean }>('/api/auth/context'),
   taskDeliveries: (orgId: string, taskId: string) => request<{deliveries:TaskDelivery[]}>(`/api/task-deliveries?orgId=${encodeURIComponent(orgId)}&taskId=${encodeURIComponent(taskId)}`),
   queueTaskDelivery: (payload: {orgId:string;taskId:string;contactId:string;recipient:string;subject:string;body:string;requestKey:string;scheduledAt?:string}) => request<{delivery:TaskDelivery}>('/api/task-deliveries',{method:'POST',body:JSON.stringify(payload)}),
-  changeTaskDelivery: (payload: {orgId:string;taskId:string;id:string;revision:number;action:'cancel'|'reschedule';scheduledAt?:string}) => request<{ok:true}>('/api/task-deliveries',{method:'PATCH',body:JSON.stringify(payload)}),
+  changeTaskDelivery: (payload: {orgId:string;taskId:string;id:string;revision:number;action:'cancel'|'reschedule'|'revoke';scheduledAt?:string}) => request<{ok:true}>('/api/task-deliveries',{method:'PATCH',body:JSON.stringify(payload)}),
   testErrorReporting: (orgId: string) => request<{id:string;state:string}>('/api/application-errors', {method:'POST',body:JSON.stringify({orgId,operation:'diagnostic-test',code:'QA_TEST',message:'בדיקת מסלול דיווח התקלות. זוהי הודעת בדיקה יזומה; לא אירעה תקלה בנתוני הלקוח.',page:'settings'})}),
   communicationJournal: (orgId: string, projectId = '') => request<{ mailbox: { user_id: string; active: boolean; email: string; last_sync_at?: string; last_error_code?: string } | null; threads: JournalThread[] }>(`/api/communication-journal?orgId=${encodeURIComponent(orgId)}&projectId=${encodeURIComponent(projectId)}`),
   journalMessages: (orgId: string, threadId: string) => request<{ messages: JournalMessage[] }>(`/api/communication-journal?orgId=${encodeURIComponent(orgId)}&threadId=${encodeURIComponent(threadId)}`),
@@ -72,6 +84,8 @@ export const integrationsApi = {
   taskComments: (orgId: string, taskId: string, cursor = '') => request<{ latestComment?: {id:string;body:string;authorId:string;at:string} | null; comments: { id: string; body: string; authorId: string; at: string }[]; cursor: string }>(`/api/task-comments?orgId=${encodeURIComponent(orgId)}&taskId=${encodeURIComponent(taskId)}&cursor=${encodeURIComponent(cursor)}`),
   addTaskComment: (orgId: string, taskId: string, body: string) => request<{ comment: { id: string; body: string; authorId: string; at: string } }>('/api/task-comments', { method: 'POST', body: JSON.stringify({ orgId, taskId, body }) }),
   renameDrive: (payload: { orgId: string; projectId: string; fileId: string; name: string }) => request<{ file: GoogleDriveFile }>('/api/google/drive/rename', { method: 'PATCH', body: JSON.stringify(payload) }),
+  driveVersion: (orgId:string,projectId:string,fileId:string) => request<{file:GoogleDriveFile}>(`/api/google/drive/version?orgId=${encodeURIComponent(orgId)}&projectId=${encodeURIComponent(projectId)}&fileId=${encodeURIComponent(fileId)}`),
+  updateDriveVersion: (payload:{orgId:string;projectId:string;fileId:string;expectedVersion:string;file:MailAttachment}) => request<{file:GoogleDriveFile}>('/api/google/drive/version',{method:'PATCH',body:JSON.stringify(payload)}),
   createDriveFolder: (payload: {orgId: string; projectId: string; parentId: string; name: string}) => request<{file: GoogleDriveFile}>('/api/google/drive/folder', {method:'POST',body:JSON.stringify(payload)}),
   moveDriveFile: (payload: {orgId: string; projectId: string; parentId: string; fileId: string}) => request<{file: GoogleDriveFile}>('/api/google/drive/folder', {method:'PATCH',body:JSON.stringify(payload)}),
   driveCategory: (payload: { orgId: string; projectId: string; folderId: string; categoryId: string; name: string }) => request<{ id: string; name: string }>('/api/google/drive/category', { method: 'POST', body: JSON.stringify(payload) }),
@@ -81,7 +95,7 @@ export const integrationsApi = {
   revokeDriveShare: (payload: { orgId: string; projectId: string; fileId: string; permissionId: string }) => request<{ ok: true }>('/api/google/drive/sharing', { method: 'DELETE', body: JSON.stringify(payload) }),
   sendTaskNotifications: (orgId: string, notificationId?: string) => request<{ sent: number; failed: number }>('/api/task-notifications/send', { method: 'POST', body: JSON.stringify({ orgId, notificationId }) }),
   inbox: (pageToken = '', folder = 'inbox', query = '') => request<{ messages: GmailApiMessage[]; nextPageToken: string; unreadCount: number; historyId?: string }>(`/api/google/gmail/inbox?pageToken=${encodeURIComponent(pageToken)}&folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(query)}`),
-  mailChanges: (historyId: string) => request<{ historyId: string; changed: boolean; reset: boolean }>(`/api/google/gmail/changes?historyId=${encodeURIComponent(historyId)}`),
+  mailChanges: (historyId: string) => request<{ historyId: string; changed: boolean; reset: boolean;removedIds?:string[];inboxRemovedIds?:string[];readStates?:{id:string;unread:boolean}[] }>(`/api/google/gmail/changes?historyId=${encodeURIComponent(historyId)}`),
   unreadMail: () => request<{ unreadCount: number }>('/api/google/gmail/unread'),
   readMail: (threadId: string) => request<{ ok: true; unreadCount: number | null }>('/api/google/gmail/read', { method: 'POST', body: JSON.stringify({ threadId }) }),
   markMailUnread: (threadId: string) => request<{ ok: true; unreadCount: number | null }>('/api/google/gmail/unread', { method: 'POST', body: JSON.stringify({ threadId }) }),
@@ -118,7 +132,7 @@ export const integrationsApi = {
   updateCalendarEvent: (payload: { orgId: string; id: string; etag: string; summary: string; start: string; end: string; description?: string; location?: string }) => request<{ id: string; etag: string; htmlLink?: string }>('/api/google/calendar/event', { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteCalendarEvent: (payload: { orgId: string; id: string; etag: string }) => request<{ ok: boolean }>('/api/google/calendar/event', { method: 'DELETE', body: JSON.stringify(payload) }),
   createCalendarEvent: (payload: { orgId?: string; projectId?: string; localEventId?: string; requestKey?: string; summary: string; start: string; end?: string; description?: string; location?: string }) => request<{ id: string; htmlLink?: string; etag?: string }>('/api/google/calendar/events', { method: 'POST', body: JSON.stringify(payload) }),
-  ensureProjectFolder: (payload: { projectId: string; name: string; parentId?: string; folderId?: string; readOnly?: boolean }) => request<{ id: string; name?: string; readOnly?: boolean; webViewLink: string }>('/api/google/drive/project-folder', { method: 'POST', body: JSON.stringify(payload) }),
+  ensureProjectFolder: (payload: { orgId?:string;projectId: string; name: string; parentId?: string; folderId?: string; readOnly?: boolean }) => request<{ id: string; name?: string; readOnly?: boolean; webViewLink: string }>('/api/google/drive/project-folder', { method: 'POST', body: JSON.stringify(payload) }),
   projectDriveFolder: (projectId: string) => request<{ folder: { id: string; name?: string; readOnly?: boolean; canUpload?: boolean; webViewLink: string } | null }>(`/api/google/drive/project-folder?projectId=${encodeURIComponent(projectId)}`),
   unlinkProjectDriveFolder: (projectId: string) => request<{ folder: null }>(`/api/google/drive/project-folder?projectId=${encodeURIComponent(projectId)}`, { method: 'DELETE' }),
   driveFiles: (folderId: string, pageToken = '', force = false) => request<{ files: GoogleDriveFile[]; nextPageToken: string; completeAccess: boolean }>(`/api/google/drive/files?folderId=${encodeURIComponent(folderId)}&pageToken=${encodeURIComponent(pageToken)}&force=${force}`),
@@ -141,7 +155,7 @@ export interface MailAttachment { name: string; type: string; data: string }
 export interface GmailThreadSummary { unread?: boolean; incoming?: boolean; id: string; subject: string; from: string; to: string; date: string; snippet: string }
 export interface DriveSettings { autoFiles: boolean; autoReports: boolean }
 export interface GoogleCalendarEvent { projectLinkExplicit?: boolean; sourceProjectId?: string; calendarId?: string; googleEventId?: string; sourceTaskId?: string; etag?: string; editable?: boolean; description?: string; localEventId?: string; sourceOrgId?: string; id: string; summary: string; start: string; end?: string; htmlLink?: string; location?: string }
-export interface GoogleDriveFile { id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string }
+export interface GoogleDriveFile { id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; webViewLink?: string; version?:string }
 export interface IntegrationStatus {
   google: { configured: boolean; connected: boolean | null; email?: string; state?: 'connected' | 'disconnected' | 'temporarily_unavailable' | 'reconnect_required' | 'configuration_error'; reason?: string; synchronization?: 'unchecked' | 'delayed' }
   openai: { configured: boolean }

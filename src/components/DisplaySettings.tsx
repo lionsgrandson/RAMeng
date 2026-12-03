@@ -45,10 +45,10 @@ export default function DisplaySettings({ workspace, setWorkspace, canViewTasks,
   const [statusChange, setStatusChange] = useState<{ source: string; target: string; remove: boolean } | null>(null)
   const patchColumn = (id: string, patch: Partial<TaskColumn>) => setWorkspace(current => ({ ...current, taskColumns: normalizeTaskColumns(current.taskColumns).map(column => column.id === id ? { ...column, ...patch } : column) }))
   return <section className="card settings-card display-settings"><div className="card-head"><h2>הגדרות תצוגה</h2><SaveButton /></div>
-    <p>סדר העמודות, שמותיהן, רוחבן והצגתן מנוהלים כאן לכל טבלאות המשימות. הסדר ברשימה הוא הסדר בטבלה מימין לשמאל.</p>
-    {canViewTasks && <><div className="display-personal-settings"><h3>התצוגה שלי</h3><p>העדפות אלה נשמרות לחשבון שלך בדפדפן הזה.</p><label>קיבוץ משימות<select aria-label="קיבוץ משימות" value={display.groupBy} onChange={event => display.update({ groupBy: event.target.value as TaskGrouping })}><option value="none">ללא קיבוץ</option><option value="assignee">לפי אחראי</option><option value="project">לפי פרויקט</option></select></label><label>צפיפות טבלת משימות<select aria-label="צפיפות טבלת משימות" value={display.density} onChange={event => display.update({ density: event.target.value as DisplayPreferences['density'] })}><option value="comfortable">מרווחת</option><option value="compact">צפופה</option></select></label></div>
-    <h3>עמודות משימות — הגדרה משותפת לארגון</h3><p className="field-help">כל העמודות ניתנות להזזה, כולל מקצועות, בוצע, קטלוג, פרויקט ופעולות. בחירה לסיכום פגישה מופיעה בתוך פרויקט; עמודת פרויקט מופיעה ברשימת כל המשימות.</p>
-    <p className="field-help">הרוחב מוגדר באחוזים. שינוי רוחב עמודה מתאים את שאר העמודות באופן יחסי לסך של 100%. בכל טבלה האחוזים מחולקים בין העמודות המוצגות בלבד.</p>
+
+    {canViewTasks && <><div className="display-personal-settings"><h3>התצוגה שלי</h3><label>קיבוץ משימות<select aria-label="קיבוץ משימות" value={display.groupBy} onChange={event => display.update({ groupBy: event.target.value as TaskGrouping })}><option value="none">ללא קיבוץ</option><option value="assignee">לפי אחראי</option><option value="project">לפי פרויקט</option></select></label><label>צפיפות טבלת משימות<select aria-label="צפיפות טבלת משימות" value={display.density} onChange={event => display.update({ density: event.target.value as DisplayPreferences['density'] })}><option value="comfortable">מרווחת</option><option value="compact">צפופה</option></select></label></div>
+    <h3>עמודות משימות — הגדרה משותפת לארגון</h3>
+
     {!canEditTasks && <p>נדרשת הרשאת עריכת משימות לשינוי העמודות.</p>}
     <div className="display-column-list">{columns.map((column, index) => <div className="display-column-row" key={column.id} data-column-key={column.key}>
       <span className="display-column-number">{index + 1}</span>

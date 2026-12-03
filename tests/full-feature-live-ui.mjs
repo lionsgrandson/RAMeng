@@ -33,7 +33,7 @@ export async function liveFeatureBrowser({origin,qa,orgId,checked}){
   await checked('deployed browser restores and discards its local draft without sending mail',async()=>{
    const key='compose:qa-ui-local',response=await qa.call('/api/google/gmail/draft-v2','PUT',{key,revision:0,ownerId:qa.id,requestKey:crypto.randomUUID(),to:'qa@example.invalid',subject:'QA UI unsent draft',body:'Harmless unsent QA text',html:'<p>Harmless unsent QA text</p>',attachments:[]});assert.equal(response.status,200)
    await page.goto(origin+'/#app?page=inbox');await page.getByRole('button',{name:'טיוטות',exact:true}).click();await page.locator('.draft-row .mailbox-row').filter({hasText:'QA UI unsent draft'}).click();await page.locator('.tiptap[contenteditable=true]').waitFor();assert.equal(await page.getByLabel('נושא',{exact:true}).inputValue(),'QA UI unsent draft')
-   page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'מחיקת טיוטה',exact:true}).click();await page.getByRole('button',{name:'רענון טיוטות',exact:true}).waitFor();await page.locator('.mail-compose').waitFor({state:'hidden'})
+   page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'מחיקת טיוטה',exact:true}).click();await page.getByRole('heading',{name:/^דואר נכנס/}).waitFor();await page.locator('.mail-compose').waitFor({state:'hidden'})
    const restored=await (await qa.call('/api/google/gmail/draft-v2?key='+encodeURIComponent(key))).json();assert.equal(restored.draft,null)
   })
  }catch(error){

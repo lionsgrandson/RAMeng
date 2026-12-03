@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "tsc -b --pretty false",
     "qa": "vite --config tests/qa.config.mjs",
-    "test": "node --test tests/authentication.test.mjs tests/regression.test.mjs tests/kv-maintenance.test.mjs tests/incident-resilience.test.mjs tests/new-incidents.test.mjs tests/client-feedback.test.mjs tests/inline-choices.test.mjs tests/drive-import.test.mjs tests/project-communication.test.mjs tests/full-feature.test.mjs",
+    "test": "node --test tests/outstanding.test.mjs tests/authentication.test.mjs tests/regression.test.mjs tests/kv-maintenance.test.mjs tests/incident-resilience.test.mjs tests/new-incidents.test.mjs tests/client-feedback.test.mjs tests/inline-choices.test.mjs tests/drive-import.test.mjs tests/project-communication.test.mjs tests/full-feature.test.mjs",
     "test:auth": "node --test tests/authentication.test.mjs",
     "test:auth-browser": "node tests/authentication-browser.mjs",
     "test:auth-worker": "node tests/authentication-workerd.mjs",

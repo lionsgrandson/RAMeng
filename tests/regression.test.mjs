@@ -459,7 +459,7 @@ test('returned sign-out errors are surfaced instead of silently ignored', async 
 const config = { supabaseUrl: 'https://qa.supabase.co', supabaseAnonKey: 'qa-public-key', googleClientSecret: 'must-not-be-public', developerEmails: [] }
 const env = { CONFIG: { get: async () => config } }
 const request = (path, body, token = true) => new Request(`https://qa.example.test${path}`, {
-  method: body ? 'POST' : 'GET', headers: { ...(token ? { authorization: 'Bearer qa-token' } : {}), 'content-type': 'application/json' },
+  method: body ? 'POST' : 'GET', headers: { ...(path.includes('/drive/project-folder')?{'x-rameng-org':'org'}:{}), ...(token ? { authorization: 'Bearer qa-token' } : {}), 'content-type': 'application/json' },
   ...(body ? { body: JSON.stringify(body) } : {}),
 })
 const mockAuth = (t, role = 'viewer', permissions = null) => {
@@ -552,6 +552,7 @@ test('linking an existing Drive folder validates and saves an owner-scoped refer
     calls.push([String(url), init?.method || 'GET'])
     if (String(url).endsWith('/auth/v1/user')) return Response.json({ id: 'qa', email: 'qa@example.test' })
     if (String(url).includes('/rest/v1/memberships')) return Response.json([{ role: 'admin', permissions: null }])
+    if(String(url).endsWith('/rpc/get_workspace_state'))return Response.json([{data:{projects:[{id:'project'}],tasks:[]}}])
     if (String(url).includes('/drive/v3/files/existing-folder')) return Response.json({ id: 'existing-folder', mimeType: 'application/vnd.google-apps.folder', webViewLink: 'https://drive.google.com/drive/folders/existing-folder' })
     throw new Error('Unexpected outbound request')
   })
@@ -569,6 +570,7 @@ function googleFixture(t, handler, role = 'admin', ancestry = {}) {
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     if (String(url).endsWith('/auth/v1/user')) return Response.json({ id: 'qa', email: 'qa@example.test' })
     if (String(url).includes('/rest/v1/memberships')) return Response.json([{ role, permissions: null }])
+    if(String(url).endsWith('/rpc/get_workspace_state'))return Response.json([{data:{projects:[{id:'project'}],tasks:[]}}])
     assert.equal(init.headers.authorization, 'Bearer qa-google-token')
     if (new URL(url).searchParams.get('fields') === 'id,parents,trashed,mimeType') { const id = decodeURIComponent(new URL(url).pathname.split('/').at(-1)); return Response.json({ id, parents: ancestry[id] || [] }) }
     return handler(new URL(url), init)
@@ -1357,12 +1359,24 @@ for (const outcome of ['allowed', 'read-only', 'unrelated', 'external']) test(`D
 })
 
 
+for(const outcome of ['success','readonly','unrelated','invalid-pdf','stale','provider-error'])test(`PDF version upload preserves the original Drive file: ${outcome}`,async t=>{
+ let writes=0
+ const {privateEnv,kv}=projectMailFixture(t,async(url,init)=>{
+  if(init.method==='PATCH') {writes++;assert.match(url.pathname,/files\/plan$/);assert.equal(init.headers['content-type'],'application/pdf');assert.equal(init.headers['if-match'],'"revision-1"');assert.equal(new TextDecoder().decode(init.body),'%PDF-1.4 controlled');return outcome==='provider-error'?Response.json({error:{}},{status:403}):Response.json({id:'plan',version:'2',mimeType:'application/pdf',name:'Original.pdf'})}
+  return Response.json({id:'plan',parents:outcome==='unrelated'?[]:['folder'],name:'Original.pdf',mimeType:'application/pdf',version:'1',capabilities:{canEdit:true}},{headers:{etag:'"revision-1"'}})
+ },'admin',false,{plan:outcome==='unrelated'?[]:['folder'],folder:[]})
+ kv.set('drive-project-folder:qa:project',{id:'folder',readOnly:outcome==='readonly'})
+ const response=await worker.fetch(new Request('https://crm.test/api/google/drive/version',{method:'PATCH',headers:{authorization:'Bearer qa-token','content-type':'application/json'},body:JSON.stringify({orgId:'org',projectId:'project',fileId:'plan',expectedVersion:outcome==='stale'?'0':'1',file:{name:'Edited.pdf',type:'application/pdf',data:btoa(outcome==='invalid-pdf'?'not PDF':'%PDF-1.4 controlled')}})}),privateEnv)
+ assert.equal(response.status,{success:200,readonly:403,unrelated:403,'invalid-pdf':400,stale:409,'provider-error':403}[outcome]);assert.equal(writes,['success','provider-error'].includes(outcome)?1:0)
+ if(outcome==='success')assert.equal((await response.json()).file.id,'plan')
+})
+
 test('selected-plan report ties names and modification dates to the project and never claims delivery', async () => {
   const React = await import('react'); const { renderToStaticMarkup } = await import('react-dom/server')
   const { default: Report } = await server.ssrLoadModule('/src/components/PlanDeliveryReport.tsx')
   const html = renderToStaticMarkup(React.createElement(Report, { projectName: 'פרויקט בדיקה', files: [{ id: 'plan', name: 'תכנית <ב>.pdf', modifiedTime: '2026-10-12T10:00:00Z', mimeType: 'application/pdf' }] }))
   assert.ok(html.includes('תכנית &lt;ב&gt;.pdf')); assert.ok(html.includes('12.10.2026'))
-  assert.ok(html.includes('נבחר לדוח — לא אישור מסירה')); assert.ok(html.includes('יצירת הדוח אינה שולחת קבצים'))
+  assert.ok(html.includes('נבחר לדוח — לא אישור מסירה')); assert.ok(html.includes('קבצים נבחרו'));assert.ok(!html.includes('יצירת הדוח אינה שולחת קבצים'))
 })
 
 test('printable tables escape data and retain the chosen project title', async t => {

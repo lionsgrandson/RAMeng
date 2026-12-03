@@ -1,3 +1,4 @@
+import { clearMailboxes } from './mailCache'
 import { diagnosticContext } from './diagnostics'
 import { storageObjectName } from './storageObjectName'
 import { isMissingStorageFile, MissingStorageFileError } from './storageErrors'
@@ -149,6 +150,7 @@ export async function updateCurrentUserName(fullName: string) {
 }
 
 export async function signOut() {
+  clearMailboxes()
   if (client) {
     const { error } = await client.auth.signOut()
     if (error) throw localizedBackendError(error, 'היציאה נכשלה. נסו שוב.')

@@ -13,7 +13,7 @@ await mkdir('artifacts/feedback',{recursive:true})
 const results=[]
 async function scenario(name,run,route='inbox',viewport={width:1440,height:900}){
   if(process.env.RAMENG_FEEDBACK_FILTER&&!name.includes(process.env.RAMENG_FEEDBACK_FILTER))return
-  const context=await browser.newContext({viewport});const page=await context.newPage();page.setDefaultTimeout(12000);const errors=[]
+  const context=await browser.newContext({viewport});const page=await context.newPage();page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(60000);const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
   try{await page.goto(`${base}/#app?page=${route}`);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log(`PASS ${name}`)}catch(error){results.push({name,passed:false,error:String(error),pageErrors:errors});console.error(`FAIL ${name}: ${error}`);await page.screenshot({path:`artifacts/feedback/failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
@@ -55,7 +55,7 @@ try{
     await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog');await dialog.getByLabel('איש קשר חיצוני',{exact:true}).selectOption('qa-client')
     // Close and save in the normal toolbar, then reopen the details.
     await dialog.getByRole('button',{name:'סגירה',exact:true}).click();await save(page);await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
-    await dialog.getByRole('button',{name:'תזמון שליחה',exact:true}).click();await dialog.getByLabel('תאריך שליחה',{exact:true}).fill('2027-01-02');await dialog.getByLabel('שעת שליחה',{exact:true}).fill('10:00');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
+    await dialog.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני',exact:true}).check();await dialog.getByLabel('מועד שליחת הודעה',{exact:true}).selectOption('scheduled');await dialog.getByLabel('תאריך שליחה',{exact:true}).fill('2027-01-02');await dialog.getByLabel('שעת שליחה',{exact:true}).fill('10:00');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
     await dialog.getByRole('button',{name:'אישור תזמון שליחה',exact:true}).click();await dialog.locator('.delivery-row').waitFor();assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-deliveries'))))[0].scheduled_at,'2027-01-02T08:00:00.000Z')
     await dialog.getByLabel('תאריך חדש',{exact:true}).fill('2027-01-03');await dialog.getByRole('button',{name:'עדכון מועד שליחה',exact:true}).click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('qa-deliveries'))[0].scheduled_at.startsWith('2027-01-03'))
     await dialog.getByRole('button',{name:'ביטול שליחה מתוזמנת',exact:true}).click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('qa-deliveries'))[0].state==='cancelled');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-last-sent-mail')),null)

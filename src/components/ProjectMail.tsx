@@ -1,3 +1,4 @@
+import TaskDetails from './TaskDetails'
 import InternalAssigneeSelect from './InternalAssigneeSelect'
 import MailDraftFolder from './MailDraftFolder'
 import { projectContactEmails } from '../../shared/projectContacts'
@@ -21,12 +22,15 @@ import ProfessionPicker from './ProfessionPicker'
 import BusinessRecordPicker from './BusinessRecordPicker'
 import { taskDeadlineFields } from '../lib/taskTime'
 import { MAIL_REFRESH_INTERVAL_MS, scheduleMailRefresh } from '../lib/mailRefresh'
+import { mailboxKey, readMailbox, writeMailbox, clearMailboxes } from '../lib/mailCache'
+import { eligibleExternalContact, assignmentError } from '../lib/taskAssignment'
 
 export default function ProjectMail({ workspace, orgId, project, initialTask, permissions, onProject, setWorkspace, canCreateTask = false, canCreateContact = false, canCreateProject = false, initialCategoryFilter = '', onTask }: {
   onTask?: (id: string) => void; initialCategoryFilter?: string; setWorkspace?: React.Dispatch<React.SetStateAction<Workspace>>; canCreateTask?: boolean; canCreateContact?: boolean; canCreateProject?: boolean; workspace: Workspace; orgId: string; project?: Project; initialTask?: Task | null; permissions: AreaPermissions; onProject?: (id: string) => void
 }) {
   const [showJournal, setShowJournal] = useState(false)
   const [actionableOnly, setActionableOnly] = useState(false)
+  const [notifyTaskId,setNotifyTaskId]=useState('')
   const [emailDraft, setEmailDraft] = useState<{ message: GmailApiMessage; mailboxUserId: string } | null>(null)
   const [categoryIds, setCategoryIds] = useState<string[]>([])
   const [draftProjectId, setDraftProjectId] = useState('')
@@ -36,7 +40,35 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const [search, setSearch] = useState('')
   const [folder, setFolder] = useState('inbox'); const [remoteQuery, setRemoteQuery] = useState('')
   const [lastSynced, setLastSynced] = useState(''); const [replyMode, setReplyMode] = useState<'reply' | 'all' | 'forward'>('reply')
+  const [mailboxEmail, setMailboxEmail] = useState('')
   const historyId = useRef('')
+  const [cacheIdentity, setCacheIdentity] = useState('')
+  const [hydratedCache, setHydratedCache] = useState('')
+  const cacheKey = cacheIdentity ? mailboxKey(orgId, cacheIdentity, mailboxEmail, project?.id || '', folder, remoteQuery) : ''
+  useEffect(() => {
+    let active = true
+    const identify = async (reset = false) => {
+      if (reset) { clearMailboxes(); setInbox([]); setProjectThreads([]); setMessages([]); setSelected(''); setCacheIdentity('') }
+      try {
+        const user = await getCurrentUser()
+        const status = await integrationsApi.status()
+        if (!active || !user) return
+        if (status.google.connected === false) { clearMailboxes(); setInbox([]); setProjectThreads([]); setMessages([]); setCacheIdentity(''); return }
+        setMailboxEmail(status.google.email || '')
+        setCacheIdentity(user.id)
+      } catch { /* Preserve the current mailbox during temporary provider failures. */ }
+    }
+    void identify()
+    const reconnect = () => { void identify(true) }
+    const statusChanged = (event: Event) => {
+      const google=(event as CustomEvent).detail
+      if(google.connected===false) { clearMailboxes(); setCacheIdentity(''); setInbox([]);setMessages([]);setProjectThreads([]);setSelected('');setError('חברו את חשבון Google בהגדרות') }
+      else if(google.connected===true && google.email) setMailboxEmail(google.email)
+    }
+    window.addEventListener('rameng-google-synced', reconnect)
+    window.addEventListener('rameng-mailbox-status',statusChanged)
+    return () => { active = false; window.removeEventListener('rameng-google-synced', reconnect);window.removeEventListener('rameng-mailbox-status',statusChanged) }
+  }, [orgId])
   useEffect(() => { const timer = window.setTimeout(() => setRemoteQuery(search.trim()), 400); return () => window.clearTimeout(timer) }, [search])
   const [unreadCount, setUnreadCount] = useState<number | null>(null)
   const [links, setLinks] = useState<ProjectMailLink[]>([])
@@ -44,7 +76,6 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const [projectThreads,setProjectThreads] = useState<ProjectMailLink[]>([])
   const [inbox, setInbox] = useState<GmailApiMessage[]>([])
   const [messages, setMessages] = useState<GmailApiMessage[]>([])
-  const [mailboxEmail, setMailboxEmail] = useState('')
   const [selected, setSelected] = useState('')
   const [threadReload, setThreadReload] = useState(0)
   const [projectId, setProjectId] = useState(project?.id || '')
@@ -76,7 +107,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const nextRefreshAt = useRef(0)
   const tasks = workspace.tasks.filter(task => task.projectId === projectId)
   const association = links.find(link => link.threadId === selected && link.orgId === orgId)
-  const refresh = async (more = false, propagate = false) => {
+  const refresh = async (more = false, propagate = false, incremental = false) => {
     if(folder==='drafts'&&!project)return
     nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS
     const version = ++generation.current; setBusy(true); setError('')
@@ -101,8 +132,9 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       if (!project) {
         const next = await integrationsApi.inbox(more ? pageToken : '', folder, remoteQuery)
         if (version !== generation.current) return
-        setInbox(current => more ? [...current, ...next.messages.filter(message => !current.some(item => item.id === message.id))] : next.messages)
-        setPageToken(next.nextPageToken); setUnreadCount(next.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: next.unreadCount }))
+        setInbox(current => more ? [...current, ...next.messages.filter(message => !current.some(item => item.id === message.id))] : incremental && current.length>20 ? [...next.messages,...current.slice(20).filter(message=>!next.messages.some(row=>row.id===message.id))] : next.messages)
+        if(!incremental || inbox.length<=20)setPageToken(next.nextPageToken)
+        setUnreadCount(next.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: next.unreadCount }))
         historyId.current = next.historyId || ''
       }
       else {
@@ -117,9 +149,34 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
     } catch (e) { if (version === generation.current) setError(e instanceof Error ? e.message : 'טעינת המיילים נכשלה'); if(propagate)throw e }
     finally { if (version === generation.current) setBusy(false) }
   }
-  useEffect(() => { setPageToken(''); historyId.current = ''; void refresh(); return () => { generation.current++ } }, [project?.id, orgId, folder, remoteQuery, projectEmailsKey, project ? savedWorkspace.state : ''])
+  useEffect(() => {
+    if (!cacheKey) return
+    setHydratedCache(cacheKey)
+    const cached = readMailbox(cacheKey)
+    if (cached) {
+      setInbox(cached.inbox); setLinks(cached.links); setProjectThreads(cached.projectThreads); setPageToken(cached.pageToken)
+      historyId.current = cached.historyId; setUnreadCount(cached.unreadCount); setLastSynced(cached.lastSynced)
+      nextRefreshAt.current = Date.parse(cached.lastSynced) + MAIL_REFRESH_INTERVAL_MS
+      if (Date.now() >= nextRefreshAt.current) void refresh()
+    } else { setInbox([]); setProjectThreads([]); setPageToken(''); historyId.current = ''; setLastSynced(''); void refresh() }
+    return () => { generation.current++ }
+  }, [cacheKey, projectEmailsKey, project ? savedWorkspace.state : ''])
+  useEffect(() => {
+    if (cacheKey && hydratedCache === cacheKey && lastSynced && !busy) writeMailbox(cacheKey, {inbox,links,projectThreads,pageToken,historyId:historyId.current,unreadCount,lastSynced})
+  }, [cacheKey,hydratedCache,inbox,links,projectThreads,pageToken,unreadCount,lastSynced,busy])
   const refreshCurrent = useRef(refresh); refreshCurrent.current = refresh
   const selectedCurrent = useRef(selected); selectedCurrent.current = selected
+  useEffect(()=>{
+    const changed=(event:Event)=>{
+      const change=(event as CustomEvent).detail
+      if(change.sent){void refreshCurrent.current();return}
+      const update=<T extends {threadId:string;unread?:boolean}>(rows:T[])=>change.deleted?rows.filter(row=>row.threadId!==change.threadId):rows.map(row=>row.threadId===change.threadId?{...row,unread:change.unread}:row)
+      setInbox(update);setLinks(update);setProjectThreads(update)
+      if(typeof change.unreadCount==='number')setUnreadCount(change.unreadCount)
+    }
+    window.addEventListener('rameng-mail-mutation',changed)
+    return()=>window.removeEventListener('rameng-mail-mutation',changed)
+  },[])
   useEffect(() => {
     if(folder==='drafts'&&!project)return
     let active = true; let polling = false; let failures = 0
@@ -130,7 +187,14 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
         if (historyId.current) {
           const changes = await integrationsApi.mailChanges(historyId.current)
           if (!active) return
-          if (changes.changed) { await refreshCurrent.current(false,true); if(project && changes.historyId)historyId.current=changes.historyId; if (selectedCurrent.current) setThreadReload(value => value + 1) }
+          if (changes.changed) {
+            const removed=new Set([...(changes.removedIds || []),...(folder==='inbox'?changes.inboxRemovedIds || []:[])])
+            const reads=new Map((changes.readStates || []).map(row=>[row.id,row.unread]))
+            setInbox(current=>current.filter(row=>!removed.has(row.id)).map(row=>reads.has(row.id)?{...row,unread:reads.get(row.id)}:row))
+            await refreshCurrent.current(false,true,!changes.reset)
+            if(project && changes.historyId)historyId.current=changes.historyId
+            if (selectedCurrent.current) setThreadReload(value => value + 1)
+          }
           else { historyId.current = changes.historyId; setLastSynced(new Date().toISOString()) }
         } else { await refreshCurrent.current(false,true); if (selectedCurrent.current) setThreadReload(value => value + 1) }
         failures = 0; nextRefreshAt.current = Date.now() + MAIL_REFRESH_INTERVAL_MS
@@ -157,7 +221,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       setMessages(result.messages)
       setMailboxEmail(result.mailboxEmail || '')
       if (result.messages.some(message => message.unread)) {
-        try { const state = await integrationsApi.readMail(selected); if (!active) return; setMessages(result.messages.map(message => ({ ...message, unread: false }))); setInbox(current => current.map(message => message.threadId === selected ? { ...message, unread: false } : message)); setProjectThreads(current=>current.map(message=>message.threadId===selected?{...message,unread:false}:message)); setLinks(current => current.map(link => link.threadId === selected ? { ...link, unread: false } : link)); if (state.unreadCount !== null) { setUnreadCount(state.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: state.unreadCount })) } } catch (e) { if (active) setError(e instanceof Error ? e.message : 'סנכרון הקריאה נכשל') }
+        try { const state = await integrationsApi.readMail(selected);clearMailboxes(); if (!active) return; setMessages(result.messages.map(message => ({ ...message, unread: false }))); setInbox(current => current.map(message => message.threadId === selected ? { ...message, unread: false } : message)); setProjectThreads(current=>current.map(message=>message.threadId===selected?{...message,unread:false}:message)); setLinks(current => current.map(link => link.threadId === selected ? { ...link, unread: false } : link)); if (state.unreadCount !== null) { setUnreadCount(state.unreadCount); window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: state.unreadCount })) } } catch (e) { if (active) setError(e instanceof Error ? e.message : 'סנכרון הקריאה נכשל') }
       }
     }).catch(e => { if (active) setError(e.message) }).finally(() => { if (active) setLoadingThread(false) })
     return () => { active = false }
@@ -173,6 +237,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
     operation.current = true; setBusy(true); setError('')
     const threadId = selected
     try {
+      clearMailboxes()
       const state = await (unread ? integrationsApi.markMailUnread(threadId) : integrationsApi.readMail(threadId))
       setInbox(current => current.map(row => row.threadId === threadId ? { ...row, unread } : row))
       setLinks(current => current.map(row => row.threadId === threadId ? { ...row, unread } : row))
@@ -211,7 +276,7 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       if (!actor) throw new Error('נדרשת התחברות')
       const existing = workspace.tasks.find(task => task.sourceEmail?.messageId === message.id && task.sourceEmail.mailboxUserId === actor.id)
       if (existing) { setNotice(`כבר קיימת משימה מהודעה זו: ${existing.title}`); return }
-      setDraftProjectId(projectId); setDraftCategories(categoryIds)
+      setDraftProjectId(projectId); setDraftCategories(categoryIds); setDraftContact('')
       setEmailDraft({message,mailboxUserId:actor.id})
     } catch (e) { setError(e instanceof Error ? e.message : 'לא ניתן להכין את המשימה') }
     finally { setBusy(false) }
@@ -220,9 +285,9 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
   const [readFilter, setReadFilter] = useState('all')
   const rows = baseRows.filter(row => (!actionableOnly || /לטיפול|נא |נדרש|בקשה|אישור|follow.?up|please|action|request/i.test(`${row.subject} ${row.snippet}`)) && (!project || `${row.subject} ${row.from} ${row.to} ${row.snippet}`.toLowerCase().includes(search.toLowerCase())) && (readFilter === 'all' || (readFilter === 'unread' ? row.unread : !row.unread)) && (!categoryFilter || links.find(link => link.threadId === row.threadId)?.categoryIds?.includes(categoryFilter)))
   const availableCategories = workspace.categories
-  if(folder==='drafts'&&!project)return <section className="card mailbox"><div className="card-head"><div><h2>טיוטות</h2><small>רענון אוטומטי כל שעתיים, או בלחיצה על רענון טיוטות</small></div></div><nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" onClick={()=>setFolder('inbox')}>דואר נכנס</button><button type="button" onClick={()=>setFolder('sent')}>דואר יוצא</button><button type="button" aria-pressed>טיוטות</button></nav><MailDraftFolder workspace={workspace} canEdit={permissions.create}/></section>
+  if(folder==='drafts'&&!project)return <section className="card mailbox"><div className="card-head"><h2>טיוטות</h2></div><nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" onClick={()=>setFolder('inbox')}>דואר נכנס</button><button type="button" onClick={()=>setFolder('sent')}>דואר יוצא</button><button type="button" aria-pressed>טיוטות</button></nav><MailDraftFolder workspace={workspace} canEdit={permissions.create} onDiscard={()=>setFolder('inbox')}/></section>
   return <section ref={mailboxRef} className={`card contact-mail mailbox ${selected || composing ? 'mailbox-reading' : ''} ${composing ? 'mailbox-composing' : ''}`}>
-    <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'} · רענון אוטומטי כל שעתיים כשהמסך פתוח, או בלחיצה על רענון{project && ' · התכתבויות עם לקוחות ואנשי קשר בפרויקט, ושיוכים ידניים'}</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
+    <div className="card-head"><div><h2>{project ? 'תקשורת מייל בפרויקט' : folder === 'sent' ? 'דואר יוצא — נשלח' : `דואר נכנס${unreadCount === null ? '' : ` (${unreadCount})`}`}</h2><small role="status">{busy ? 'מסנכרן...' : lastSynced ? `סנכרון אחרון: ${dateTimeLabel(lastSynced)}` : 'Gmail מהחשבון שלך'}</small></div><div><button type="button" className="secondary" disabled={busy} onClick={() => { void refresh(); setThreadReload(value => value + 1) }}>{busy ? 'טוען...' : 'רענון'}</button>{permissions.create && <button type="button" className="primary" disabled={composeBusy} onClick={newMail}>{project ? 'מייל חדש בפרויקט' : 'מייל חדש'}</button>}</div></div>
     {!project && <nav className="mail-folder-tabs" aria-label="תיקיות דואר"><button type="button" aria-pressed={folder === 'inbox'} disabled={composeBusy} onClick={() => { backToList(); setFolder('inbox') }}>דואר נכנס</button><button type="button" aria-pressed={folder === 'sent'} disabled={composeBusy} onClick={() => { backToList(); setFolder('sent') }}>דואר יוצא</button><button type="button" disabled={composeBusy} onClick={() => { backToList(); setFolder('drafts') }}>טיוטות</button></nav>}
     <div className="page-action-row"><button type="button" className="secondary" aria-expanded={showJournal} onClick={() => setShowJournal(value => !value)}>יומן תקשורת ארגוני</button><button type="button" className="secondary" aria-pressed={actionableOnly} onClick={() => setActionableOnly(value => !value)}>מיילים מוצעים לטיפול (לפי מילות מפתח)</button></div>
     {actionableOnly && <p>הצעות לפי מילים בנושא ובתקציר בלבד. בדקו את ההודעה ואשרו ידנית כל משימה.</p>}
@@ -249,39 +314,42 @@ export default function ProjectMail({ workspace, orgId, project, initialTask, pe
       {selected && permissions.delete && <DeleteButton label="העברה לאשפה ב-Gmail" message="להעביר את כל ההתכתבות לאשפה ב-Gmail? ניתן לשחזר אותה מהאשפה ב-Gmail." onConfirm={() => { if (operation.current) return; operation.current = true; setBusy(true); void integrationsApi.trashMail(selected).then(state => { setInbox(current => current.filter(row => row.threadId !== selected)); setSelected(''); setNotice('ההתכתבות הועברה לאשפה ב-Gmail'); if (state.unreadCount !== null) window.dispatchEvent(new CustomEvent('rameng-mail-count', { detail: state.unreadCount })); void refresh() }).catch(e => setError(e.message)).finally(() => { operation.current = false; setBusy(false) }) }} />}
       {association?.taskId && onTask && <button type="button" className="primary" onClick={() => onTask(association.taskId!)}>פתיחת המשימה המקושרת: {workspace.tasks.find(task => task.id === association.taskId)?.title || 'משימה'}</button>}
       {selected && canCreateTask && setWorkspace && permissions.edit && <button type="button" className="secondary" disabled={busy || loadingThread || !messages.length || !!createdTaskId} onClick={() => void reviewEmailTask()}>יצירת משימה מהמייל</button>}
+      {notifyTaskId && setWorkspace && workspace.tasks.find(task=>task.id===notifyTaskId) && <TaskDetails key={notifyTaskId} task={workspace.tasks.find(task=>task.id===notifyTaskId)!} orgId={orgId} workspace={workspace} setWorkspace={setWorkspace} canEdit={canCreateTask} canCreateContact={canCreateContact} canCreateProfession={canCreateTask} canSendMail={permissions.create} initialNotify onClose={()=>setNotifyTaskId('')} />}
       {emailDraft && setWorkspace && <Modal title="בדיקה ואישור משימה מהמייל" onClose={() => setEmailDraft(null)}><form className="form-grid two-col email-task-form" onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
-        const chosenProject = String(form.get('projectId'))
+        const chosenProject = String(form.get('projectId') || '')
         const existing = workspace.tasks.find(task => task.sourceEmail?.messageId === emailDraft.message.id && task.sourceEmail.mailboxUserId === emailDraft.mailboxUserId)
         if (existing) { setNotice(`כבר קיימת משימה מהודעה זו: ${existing.title}`); setEmailDraft(null); return }
-        if (!chosenProject) return
+        if (!eligibleExternalContact(workspace, chosenProject, draftContact)) { setError(assignmentError); return }
         let deadline: ReturnType<typeof taskDeadlineFields>
         try { deadline = taskDeadlineFields(String(form.get('dueDate') || ''), String(form.get('dueTime') || ''), workspace.settings.timeZone) } catch (error) { setError((error as Error).message); return }
         const id = `email-task-${emailDraft.mailboxUserId}-${emailDraft.message.id}`
-        const source = {provider:'gmail' as const,messageId:emailDraft.message.id,threadId:selected,mailboxUserId:emailDraft.mailboxUserId,importedAt:nowIso()}
+        const source = {provider:'gmail' as const,messageId:emailDraft.message.id,threadId:selected,mailboxUserId:emailDraft.mailboxUserId,importedAt:nowIso(),subject:emailText(emailDraft.message.subject),from:emailAddressLabel(emailDraft.message.from)}
         const task: Task = {id,projectId:chosenProject,title:String(form.get('title')).trim(),description:String(form.get('description') || ''),assigneeId:String(form.get('assigneeId') || '') || undefined,dueDate:String(form.get('dueDate') || '') || undefined,sourceEmail:source,gmailThreadId:selected,categoryIds:draftCategories.filter(id => workspace.projects.find(project=>project.id===chosenProject)?.categoryIds?.includes(id)),status:workspace.taskStatuses[0] || 'טרם התחיל',priority:String(form.get('priority') || 'רגילה') as Task['priority'],custom:{},order:workspace.tasks.length+1,createdAt:nowIso()}
         Object.assign(task, deadline, {professionId:draftCategories[0] || undefined,externalContactId:draftContact || undefined,status:String(form.get('status') || workspace.taskStatuses[0] || 'טרם התחיל')})
         setWorkspace(current => current.tasks.some(item => item.id === id || (item.sourceEmail?.messageId === source.messageId && item.sourceEmail?.mailboxUserId === source.mailboxUserId)) ? current : ({...current,tasks:[...current.tasks,task]}))
-        pendingCreatedLink.current={threadId:selected,projectId:chosenProject,taskId:id,categoryIds:task.categoryIds || []}
-        setProjectId(chosenProject); setTaskId(id); setCreatedTaskId(id); setEmailDraft(null)
-        setNotice('המשימה אושרה ונוצרה. ההתכתבות תשויך לאחר שמירת המשימה.')
+        pendingCreatedLink.current=chosenProject ? {threadId:selected,projectId:chosenProject,taskId:id,categoryIds:task.categoryIds || []} : null
+        setProjectId(chosenProject); setTaskId(id); setCreatedTaskId(id); setEmailDraft(null);if(form.get('notifyExternal'))setNotifyTaskId(id)
+        setNotice('המשימה נוצרה')
       }}>
-        <p>בדקו את התוכן לפני שמירתו במשימה משותפת. לא נשלח תוכן לספק AI. מקור: <bdi>{emailDraft.message.id}</bdi></p>
+        <p dir="auto">{emailText(emailDraft.message.subject)} · {emailAddressLabel(emailDraft.message.from)}</p>
         <label>כותרת המשימה<input name="title" required defaultValue={emailText(emailDraft.message.subject) || 'טיפול במייל'} /></label>
         <label>תיאור המשימה<textarea name="description" rows={6} defaultValue={`מאת: ${emailAddressLabel(emailDraft.message.from)}\n${emailText(emailDraft.message.body || emailDraft.message.snippet)}`} /></label>
-        <BusinessRecordPicker kind="project" label="פרויקט למשימה" name="projectId" required workspace={workspace} setWorkspace={setWorkspace} value={draftProjectId} canCreate={canCreateProject} onChange={id => { setDraftProjectId(id); setDraftCategories([]) }} />
+        <BusinessRecordPicker kind="project" label="פרויקט למשימה" name="projectId" workspace={workspace} setWorkspace={setWorkspace} value={draftProjectId} canCreate={canCreateProject} onChange={id => { setDraftProjectId(id); setDraftCategories([]) }} />
         <ProfessionPicker workspace={workspace} setWorkspace={setWorkspace} projectId={draftProjectId} value={draftCategories[0] || ''} onChange={id => setDraftCategories(id ? [id] : [])} canCreate={canCreateTask} />
         <BusinessRecordPicker kind="contact" label="איש קשר חיצוני" name="externalContactId" workspace={workspace} setWorkspace={setWorkspace} projectId={draftProjectId} value={draftContact} onChange={setDraftContact} canCreate={canCreateContact} />
         <label>אחראי למשימה<InternalAssigneeSelect workspace={workspace} setWorkspace={setWorkspace} name="assigneeId" defaultValue="" /></label>
         <label>סטטוס<CreatableSelect label="סטטוס" name="status" options={textChoices(workspace.taskStatuses)} onCreate={canCreateTask && setWorkspace ? name => {setWorkspace(current => createTaskStatus(current,name));return name} : undefined} /></label>
         <label>עדיפות למשימה<BusinessSelect family="priority" label="עדיפות" name="priority" defaultValue="רגילה" legacy={workspace.tasks.map(task=>task.priority)} /></label><label>תאריך יעד<input type="date" name="dueDate" /></label><label>שעת יעד<input type="time" name="dueTime" /></label>
-        <p>שמירה פנימית בלבד — איש הקשר לא יקבל הודעה.</p><div className="form-actions"><button type="button" className="secondary" onClick={() => setEmailDraft(null)}>ביטול</button><button type="submit" className="primary">אישור ויצירת משימה</button></div>
+        {permissions.create && <label><input type="checkbox" name="notifyExternal" disabled={!draftContact} /> שליחת הודעה לאחראי החיצוני</label>}
+        {!eligibleExternalContact(workspace,draftProjectId,draftContact) && <p role="alert">{assignmentError}</p>}<div className="form-actions"><button type="button" className="secondary" onClick={() => setEmailDraft(null)}>ביטול</button><button type="submit" className="primary">אישור ויצירת משימה</button></div>
       </form></Modal>}
 
       {loadingThread && <p role="status">טוען התכתבות...</p>}
       {messages.map((message) => <EmailMessage key={message.id} message={message} initiallyCollapsed={false} />)}
-      {composing && permissions.create && <MailComposer key={`${project?.id || 'inbox'}:${taskId}:${selected}:${replyMode}`} onBusyChange={setComposeBusy} threadId={replyMode === 'forward' ? undefined : selected || undefined} initialBody={replyMode === 'forward' ? messages.map(message => `מאת: ${message.from}\nתאריך: ${message.date}\nנושא: ${message.subject}\n${message.body || message.snippet}`).join('\n\n') : ''} cc={replyRecipients(messages,mailboxEmail,replyMode === 'all').cc} draftContext={`${taskId ? `task:${taskId}` : `project:${project?.id || 'inbox'}:general`}:${replyMode}`} projectContext={projectId ? { orgId, projectId, taskId: taskId || null, categoryIds } : undefined} contacts={workspace.contacts} to={replyMode === 'forward' ? '' : selected ? replyRecipients(messages,mailboxEmail).to : tasks.find(task => task.id === taskId)?.emailTo || ''} subject={selected ? `${replyMode === 'forward' ? 'Fwd: ' : ''}${messages.at(-1)?.subject || project?.name || ''}` : tasks.find(task => task.id === taskId)?.title || project?.name || ''} files={workspace.files.filter(file => file.projectId === project?.id)} onSent={async (result, to) => {
+      {composing && permissions.create && <MailComposer key={`${project?.id || 'inbox'}:${taskId}:${selected}:${replyMode}`} onDiscard={()=>{clearMailboxes();backToList()}} onBusyChange={setComposeBusy} threadId={replyMode === 'forward' ? undefined : selected || undefined} initialBody={replyMode === 'forward' ? messages.map(message => `מאת: ${message.from}\nתאריך: ${message.date}\nנושא: ${message.subject}\n${message.body || message.snippet}`).join('\n\n') : ''} cc={replyRecipients(messages,mailboxEmail,replyMode === 'all').cc} draftContext={`${taskId ? `task:${taskId}` : `project:${project?.id || 'inbox'}:general`}:${replyMode}`} projectContext={projectId ? { orgId, projectId, taskId: taskId || null, categoryIds } : undefined} contacts={workspace.contacts} to={replyMode === 'forward' ? '' : selected ? replyRecipients(messages,mailboxEmail).to : tasks.find(task => task.id === taskId)?.emailTo || ''} subject={selected ? `${replyMode === 'forward' ? 'Fwd: ' : ''}${messages.at(-1)?.subject || project?.name || ''}` : tasks.find(task => task.id === taskId)?.title || project?.name || ''} files={workspace.files.filter(file => file.projectId === project?.id)} onSent={async (result, to) => {
+        clearMailboxes()
         if(taskId) { try { await integrationsApi.linkGmailTask(taskId,result.threadId,to) } catch { setError('המייל נשלח אך הקישור למשימה לא נשמר. אין לשלוח שוב.') } }
         if (project && result.associationSaved === false) { setRetryThread(result.threadId); setError('המייל נשלח, אך השיוך לא נשמר. נסו לשמור את השיוך שוב ללא שליחה נוספת.'); return }
         // Keep the confirmed reference visible while Cloudflare KV propagates to other locations.

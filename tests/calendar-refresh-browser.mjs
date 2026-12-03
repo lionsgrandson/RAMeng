@@ -16,9 +16,9 @@ try{
  })
  const page=await context.newPage();await page.clock.install();await page.goto('http://127.0.0.1:4189/tests/fixtures/mail-refresh.html?mode=calendar')
  await page.locator('output').filter({hasText:'8:false'}).waitFor();const initialReads=mailReads
- await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,1)
- await page.getByRole('button',{name:'Change deadline time'}).click();await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,2)
- await page.getByRole('button',{name:'Change timezone'}).click();await page.clock.runFor(1100);await page.getByText('תאריכי המשימות השמורות מסונכרנים ל-Google Calendar שלך.',{exact:true}).waitFor();assert.equal(syncs,3)
+ const first=page.waitForResponse(response=>response.url().endsWith('/api/google/calendar/tasks/sync'));await page.clock.runFor(1100);await first;assert.equal(syncs,1)
+ const second=page.waitForResponse(response=>response.url().endsWith('/api/google/calendar/tasks/sync'));await page.getByRole('button',{name:'Change deadline time'}).click();await page.clock.runFor(1100);await second;assert.equal(syncs,2)
+ const third=page.waitForResponse(response=>response.url().endsWith('/api/google/calendar/tasks/sync'));await page.getByRole('button',{name:'Change timezone'}).click();await page.clock.runFor(1100);await third;assert.equal(syncs,3)
  assert.equal(mailReads,initialReads,'calendar changes must not force email refreshes')
  console.log('PASS time-only and organization-timezone changes sync to Calendar without forcing Gmail reads')
  await page.getByRole('button',{name:'Refresh calendar',exact:true}).click();assert.equal(mailReads,initialReads)

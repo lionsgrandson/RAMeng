@@ -1,0 +1,12 @@
+import {useEffect,useRef,useState} from 'react'
+type SharedTask={title:string;description:string;dueDate:string;dueTime:string;status:string;statuses:string[]}
+export default function TaskAccessPage({token}:{token:string}) {
+  const [task,setTask]=useState<SharedTask|null>(null),[error,setError]=useState(''),[body,setBody]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('')
+  const key=useRef(crypto.randomUUID()),lock=useRef(false)
+  const request=async(payload?:object)=>{
+    const response=await fetch('/api/task-access',{method:payload?'POST':'GET',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{}),cache:'no-store',signal:AbortSignal.timeout(30000)})
+    const data=await response.json();if(!response.ok)throw Error(data.error || 'המשימה אינה זמינה');return data
+  }
+  useEffect(()=>{let active=true;void request().then(data=>{if(active)setTask(data.task)}).catch(error=>{if(active)setError(error.message)});return()=>{active=false}},[token])
+  return <main className="external-task-page" dir="rtl"><section className="card"><h1>{task?.title || 'משימה לטיפול'}</h1>{error&&<p role="alert" className="error-banner">{error}</p>}{task&&<><p style={{whiteSpace:'pre-wrap'}}>{task.description}</p><p>תאריך יעד: {task.dueDate || 'לא נקבע'} {task.dueTime}</p><p>סטטוס: {task.status}</p><form className="form-grid" onSubmit={event=>{event.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');void request({body,status,requestKey:key.current}).then(async()=>{setNotice('התגובה נשלחה לאחראי המשימה');setBody('');key.current=crypto.randomUUID();setTask((await request()).task)}).catch(error=>setError(error.message)).finally(()=>{lock.current=false;setBusy(false)})}}><label>תגובה<textarea required maxLength={4000} value={body} disabled={busy} onChange={event=>{setBody(event.target.value);key.current=crypto.randomUUID();setNotice('')}} /></label><label>עדכון סטטוס<select value={status} disabled={busy} onChange={event=>{setStatus(event.target.value);key.current=crypto.randomUUID()}}><option value="">ללא שינוי</option>{task.statuses.map(status=><option key={status}>{status}</option>)}</select></label><button className="primary" disabled={busy||!body.trim()}>{busy?'שולח...':'שליחת תגובה'}</button></form></>}{notice&&<p role="status">{notice}</p>}</section></main>
+}

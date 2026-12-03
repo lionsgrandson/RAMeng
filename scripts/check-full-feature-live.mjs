@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {randomUUID,randomBytes,createHash} from 'node:crypto'
 import {createClient} from '@supabase/supabase-js'
 import {dpapi} from './import-original-contacts.mjs'
-const directory=join(process.env.USERPROFILE,'.codex-clean-test','backups','rameng-full-audit-20261201')
+const directory=join(process.env.USERPROFILE,'.codex-clean-test','backups',process.env.RAMENG_AUDIT_BACKUP_NAME || 'rameng-full-audit-20261201')
 const connection=JSON.parse((await dpapi('decrypt',await readFile(join(process.env.USERPROFILE,'.codex-clean-test','backups','rameng-feedback-20261124','target-ramcrm','connection.private.json.dpapi')))).toString())
 assert.equal(connection.projectId,'evnlggpetexwpnjxtxya')
 const boundedFetch=(url,init={})=>fetch(url,{...init,signal:AbortSignal.timeout(45000)})
@@ -107,6 +107,7 @@ if(process.argv[2]==='backup'){
    const rows=await admin.from('mail_draft_records').select('key').eq('user_id',qa.id).eq('context','gmail:'+provider);assert.equal(rows.error,null);assert.equal(rows.data.length,0)
   })
   if(process.env.RAMENG_AUDIT_BROWSER==='true')await (await import('../tests/full-feature-live-ui.mjs')).liveFeatureBrowser({origin,qa,orgId,checked})
+  if(process.env.RAMENG_AUDIT_OUTSTANDING==='true')await (await import('../tests/outstanding-live.mjs')).outstandingLive({origin,qa,admin,orgId,checked})
   if(process.env.RAMENG_AUDIT_REWRITE==='true'){
    const status=await qa.call('/api/integrations/status');const configuration=status.ok?await status.json():{}
    const response=await qa.call('/api/ai/rewrite','POST',{text:'שלום, אשמח לקבל את התכנית המעודכנת עד מחר. תודה.',mode:'mail-professional'})

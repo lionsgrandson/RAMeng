@@ -82,6 +82,10 @@ jobs:
         run: npm run test:status-browser
         env:
           RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
+      - name: Outstanding workflow regressions
+        run: node tests/outstanding-browser.mjs
+        env:
+          RAMENG_TEST_BROWSER_RUNTIME: ${{ runner.temp }}/rameng-pg-runner
       - name: Authentication lifecycle and runtime configuration
         run: npm run test:auth-browser
         env:
