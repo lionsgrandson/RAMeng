@@ -579,6 +579,22 @@ function googleFixture(t, handler, role = 'admin', ancestry = {}) {
   return { privateEnv, kv }
 }
 
+test('Google OAuth callback preserves its redirect when adding diagnostic headers and rejects replay', async t => {
+  const kv=new Map([['rameng:admin-config:v1',config],['rameng:oauth-state:callback-fixture',{userId:'callback-user',email:'qa@example.test'}]])
+  const privateEnv={CONFIG:{get:async key=>kv.get(key)||null,delete:async key=>kv.delete(key),put:async(key,value)=>{let parsed;try{parsed=JSON.parse(value)}catch{parsed=value}kv.set(key,parsed)}}}
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    if(String(url)==='https://oauth2.googleapis.com/token'){assert.equal(init.method,'POST');return Response.json({access_token:'synthetic-callback-token',refresh_token:'synthetic-refresh-token',expires_in:3600,scope:'synthetic'})}
+    assert.equal(String(url),'https://gmail.googleapis.com/gmail/v1/users/me/profile');return Response.json({emailAddress:'qa@example.test'})
+  })
+  const callback=()=>new Request('https://qa.example.test/api/google/callback?state=callback-fixture&code=synthetic-code')
+  const response=await worker.fetch(callback(),privateEnv)
+  assert.equal(response.status,302)
+  assert.equal(response.headers.get('location'),'https://qa.example.test/?google=connected#app?page=settings')
+  assert.match(response.headers.get('x-request-id'),/^[a-f0-9-]{36}$/)
+  assert.equal(kv.get('rameng:google-tokens:v2:callback-user').email,'qa@example.test')
+  assert.equal((await worker.fetch(callback(),privateEnv)).status,400)
+})
+
 test('category normalization preserves sources, resolves equivalent roles and is idempotent', () => {
   const original = { role: '', companyType: 'יועצים', tags: [' יועצים ', 'יועצים', 'לקוחות', 'לקוחות'], importDetails: { source: 'Excel' } }
   const normalized = normalizeContactCategories(original)

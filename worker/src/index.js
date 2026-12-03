@@ -2288,7 +2288,9 @@ export default {
     try {
       const url = new URL(request.url)
       if (url.pathname.startsWith('/api/')) {
-        const response = await routeApi(request, env)
+        const upstreamResponse = await routeApi(request, env)
+        // OAuth redirects (and fetched responses) can have immutable headers.
+        const response = new Response(upstreamResponse.body, {status:upstreamResponse.status,statusText:upstreamResponse.statusText,headers:upstreamResponse.headers})
         response.headers.set('x-request-id', requestId)
         response.headers.set('x-worker-version', workerVersion)
         console.log(JSON.stringify({event:'api_response',requestId,workerVersion,method:request.method,endpoint:url.pathname,status:response.status,durationMs:Date.now()-started}))
