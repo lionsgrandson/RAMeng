@@ -20,9 +20,10 @@ function Unread() {
 }
 function Fixture() {
   const [mounted,setMounted] = useState(true)
+  const [mailboxActive,setMailboxActive] = useState(false)
   const mode = new URLSearchParams(location.search).get('mode')
   if(mode==='calendar')return <CalendarFixture/>
-  return <><button onClick={() => setMounted(value => !value)}>Toggle view</button>{mounted && (mode === 'unread' ? <Unread/> : mode === 'task' ? <TaskConversation task={task} workspace={workspace} orgId="synthetic-org" canSend={false}/> : <ProjectMail workspace={workspace} orgId="synthetic-org" permissions={{view:true,create:false,edit:false,delete:false} as any}/>)}</>
+  return <><button onClick={() => setMounted(value => !value)}>Toggle view</button>{mode==='prefetch' && <button onClick={()=>setMailboxActive(true)}>Show inbox</button>}{mounted && (mode === 'unread' ? <Unread/> : mode === 'task' ? <TaskConversation task={task} workspace={workspace} orgId="synthetic-org" canSend={false}/> : <ProjectMail active={mode!=='prefetch' || mailboxActive} workspace={workspace} orgId="synthetic-org" permissions={{view:true,create:false,edit:false,delete:false} as any}/>)}</>
 }
 function CalendarFixture(){const [value,setValue]=useState({...workspace,tasks:[{...task,dueDate:'2026-12-10',dueTime:'14:00',dueTimeZone:'Asia/Jerusalem'}]});return <><Unread/><button onClick={()=>setValue(current=>({...current,tasks:current.tasks.map(task=>({...task,dueTime:'15:30'}))}))}>Change deadline time</button><button onClick={()=>setValue(current=>({...current,settings:{...current.settings,timeZone:'UTC'}}))}>Change timezone</button><button onClick={()=>window.dispatchEvent(new Event('rameng-calendar-synced'))}>Refresh calendar</button><button onClick={()=>window.dispatchEvent(new Event('rameng-google-synced'))}>Refresh Gmail</button><TaskCalendarSync orgId="synthetic-org" userId="synthetic-user" workspace={value} enabled ready/><DriveAutoSync workspace={value} enabled={false} reportsAllowed={false} ready/></>}
 createRoot(document.getElementById('root')!).render(<Fixture/>)
