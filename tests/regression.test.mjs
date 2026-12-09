@@ -1107,6 +1107,7 @@ test('Drive sharing verifies project ancestry and revokes only CRM-created permi
     if (url.pathname.endsWith('/files/outside')) return Response.json({ id: 'outside', parents: [] })
     if (init.method === 'POST') { mutations++; assert.deepEqual(JSON.parse(init.body), { type: 'user', emailAddress: 'external@example.test', role: 'reader' }); return Response.json({ id: 'permission', role: 'reader' }) }
     if (init.method === 'DELETE') { mutations++; return new Response(null, { status: 204 }) }
+    if(url.pathname.includes('/permissions/'))return Response.json({}, {status:404})
     throw Error(`Unexpected Google URL ${url}`)
   })
   kv.set('drive-project-folder:qa:project', { id: 'folder', readOnly: false })
@@ -1116,6 +1117,30 @@ test('Drive sharing verifies project ancestry and revokes only CRM-created permi
   const revoke = permissionId => new Request('https://qa.example.test/api/google/drive/sharing', { method: 'DELETE', headers: { authorization: 'Bearer qa-token', 'content-type': 'application/json' }, body: JSON.stringify({ ...body, permissionId }) })
   assert.equal((await worker.fetch(revoke('owner-permission'), privateEnv)).status, 403); assert.equal(mutations, 1)
   assert.equal((await worker.fetch(revoke('permission'), privateEnv)).status, 200); assert.equal(mutations, 2)
+})
+
+for(const outcome of ['resolved','inherited','owner','different-recipient','changed-role','different-project','preexisting'])test(`Drive alias grant reconciliation protects ${outcome}`,async t=>{
+  let granted=false,writes=0
+  const permission={id:'resolved-permission',type:'user',emailAddress:outcome==='different-recipient'?'other@gmail.com':'qa@gmail.com',role:outcome==='owner'?'owner':outcome==='changed-role'?'commenter':'reader',permissionDetails:[{inherited:outcome==='inherited'}]}
+  const {privateEnv,kv}=projectMailFixture(t,async(url,init)=>{
+    if(url.pathname.endsWith('/files/file'))return Response.json({id:'file',parents:['folder']})
+    if(init.method==='POST'){granted=true;writes++;return Response.json({id:'invitation-permission',type:'user',emailAddress:'q.a+acceptance@googlemail.com',role:'reader'})}
+    if(init.method==='DELETE'){writes++;return new Response(null,{status:204})}
+    if(url.pathname.endsWith('/permissions'))return Response.json({permissions:granted || outcome==='preexisting'?[permission]:[]})
+    if(url.pathname.endsWith('/permissions/resolved-permission'))return Response.json(permission)
+    throw Error('Unexpected controlled provider route')
+  })
+  kv.set('drive-project-folder:qa:project',{id:'folder',readOnly:false})
+  const body={orgId:'org',projectId:'project',fileId:'file',email:'q.a+acceptance@googlemail.com',role:'reader'}
+  const posted=await worker.fetch(request('/api/google/drive/sharing',body),privateEnv)
+  if(outcome==='preexisting'){assert.equal(posted.status,409);assert.equal(writes,0);assert.equal([...kv.keys()].some(key=>key.startsWith('drive-share')),false);return}
+  assert.equal(posted.status,200)
+  if(outcome==='different-project'){const key=[...kv.keys()].find(key=>key.startsWith('drive-share-recipient:'));kv.set(key,{...kv.get(key),projectId:'unrelated'})}
+  const listed=await worker.fetch(request('/api/google/drive/sharing?orgId=org&projectId=project&fileId=file'),privateEnv)
+  assert.equal(listed.status,200);assert.equal((await listed.json()).permissions[0].canRevoke,outcome==='resolved')
+  const removed=await worker.fetch(new Request('https://qa.example.test/api/google/drive/sharing',{method:'DELETE',headers:{authorization:'Bearer qa-token','content-type':'application/json'},body:JSON.stringify({...body,permissionId:'resolved-permission',email:'forged@gmail.com'})}),privateEnv)
+  assert.equal(removed.status,outcome==='resolved'?200:403);assert.equal(writes,outcome==='resolved'?2:1)
+  if(outcome==='resolved')assert.equal([...kv.keys()].some(key=>key.startsWith('drive-share')),false)
 })
 
 test('protected Drive folders reject category creation and sharing without provider writes', async t => {

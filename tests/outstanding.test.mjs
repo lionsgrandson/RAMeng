@@ -3,11 +3,17 @@ import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 import {eligibleAssignment,externalTaskProjection,taskAccess,accessHash} from '../worker/src/taskAccess.js'
 import {assertDriveFolder,driveFolderProviderError} from '../worker/src/driveFolders.js'
+import {driveShareRecipient} from '../worker/src/driveShares.js'
 const runtime=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,entries:[]},server:{middlewareMode:true},appType:'custom'})
 after(()=>runtime.close())
 const cache=await runtime.ssrLoadModule('/src/lib/mailCache.ts')
 const assignment=await runtime.ssrLoadModule('/src/lib/taskAssignment.ts')
 const workspace={contacts:[{id:'a',email:'qa@example.test'},{id:'b'}],projects:[{id:'p',clientIds:['a']}]}
+
+test('Drive recipient matching resolves Gmail aliases only',()=>{
+ assert.equal(driveShareRecipient('Q.A+controlled@googlemail.com'),'qa@gmail.com')
+ assert.equal(driveShareRecipient('q.a+controlled@example.test'),'q.a+controlled@example.test')
+})
 
 test('mail summary reads coalesce, release failures, and isolate mailbox and invalidation generations',async()=>{
  let calls=0,finish

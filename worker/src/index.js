@@ -10,6 +10,7 @@ import { cachedGoogleRead, googleReadHash, refreshGoogleReads } from "./googleSy
 import { scheduledJobs } from "./cronSchedule.js"
 import { environmentIdentity, failureCategory, observeKv, operationContext, saveCursor, sharedRead } from './kvDiagnostics.js'
 import {assertDriveFolder,driveFolderProviderError} from './driveFolders.js'
+import {driveShareRecipient,directDriveShare,matchesDriveShare} from './driveShares.js'
 import { googleIntegrationStatus } from './integrationStatus.js'
 import { createClient } from '@supabase/supabase-js'
 import { cleanMailHtml, mailContent } from './mailHtml.js'
@@ -1457,15 +1458,37 @@ async function handleDriveSharing(request, env, config) {
   if (request.method !== 'GET' && (folder.readOnly || await env.CONFIG.get(`drive-protected-folder:${folder.id}`, 'json'))) throw Object.assign(new Error('התיקייה מוגנת משינויים. שיתוף זמין לתיקיות שאושרו לעריכה.'), { status: 403 })
   if (request.method !== 'GET') await assertDriveWritable(env, config, user.id, body.fileId)
   const base = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(body.fileId)}/permissions`
+  const receiptKey=id=>`drive-share:${user.id}:${body.fileId}:${id}`
+  const recipientKey=async email=>`drive-share-recipient:${user.id}:${body.fileId}:${await googleReadHash(driveShareRecipient(email))}`
+  let recipientReceipt=null,priorPermissions=null,canTrackRecipient=false
   let response
   if (request.method === 'POST') {
     if (!validEmail(body.email) || !['reader', 'commenter'].includes(body.role)) throw Object.assign(new Error('יש לבחור נמען והרשאת צפייה או תגובה'), { status: 400 })
+    // An invitation's ID may change when Google resolves a Gmail alias. Record
+    // recipient ownership only after proving that this grant did not preexist.
+    if(driveShareRecipient(body.email).endsWith('@gmail.com')){
+      const prior=await googleFetch(env,{...config,dailyGoogleRead:false},user.id,`${base}?supportsAllDrives=true&pageSize=100&fields=permissions(id,type,emailAddress,role,permissionDetails),nextPageToken`)
+      if(!prior.ok)throw Object.assign(new Error('לא ניתן לבדוק את השיתוף הקיים. נסו שוב.'),{status:502})
+      priorPermissions=await prior.json()
+      const existing=(priorPermissions.permissions || []).filter(permission=>driveShareRecipient(permission.emailAddress)===driveShareRecipient(body.email))
+      if(existing.length)throw Object.assign(new Error('לנמען כבר יש הרשאה לקובץ. בדקו אותה ב-Google Drive.'),{status:409})
+      canTrackRecipient=!priorPermissions.nextPageToken && existing.length===0
+    }
     response = await googleFetch(env, config, user.id, `${base}?supportsAllDrives=true&sendNotificationEmail=true&fields=id,type,emailAddress,role`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'user', emailAddress: body.email, role: body.role }) })
   } else if (request.method === 'DELETE') {
-    const key = `drive-share:${user.id}:${body.fileId}:${body.permissionId}`
-    if (!await env.CONFIG.get(key, 'json')) throw Object.assign(new Error('אפשר לבטל כאן רק הרשאה שנוספה דרך המערכת'), { status: 403 })
+    const receipt=await env.CONFIG.get(receiptKey(body.permissionId),'json')
+    if(receipt && receipt.projectId!==body.projectId)throw Object.assign(new Error('אפשר לבטל כאן רק הרשאה שנוספה לפרויקט זה'),{status:403})
+    if(!receipt){
+      const live=await googleFetch(env,{...config,dailyGoogleRead:false},user.id,`${base}/${encodeURIComponent(body.permissionId)}?supportsAllDrives=true&fields=id,type,emailAddress,role,permissionDetails`)
+      const permission=live.ok?await live.json():null
+      recipientReceipt=directDriveShare(permission)?await env.CONFIG.get(await recipientKey(permission.emailAddress),'json'):null
+      if(!matchesDriveShare(recipientReceipt,permission,body.projectId))throw Object.assign(new Error('אפשר לבטל כאן רק הרשאה שנוספה דרך המערכת'),{status:403})
+    }else recipientReceipt=receipt.email?receipt:null
     response = await googleFetch(env, config, user.id, `${base}/${encodeURIComponent(body.permissionId)}?supportsAllDrives=true`, { method: 'DELETE' })
-    if (response.ok) await env.CONFIG.delete(key)
+    if(response.ok){
+      await env.CONFIG.delete(receiptKey(body.permissionId))
+      if(recipientReceipt){await env.CONFIG.delete(await recipientKey(recipientReceipt.email));if(recipientReceipt.permissionId!==body.permissionId)await env.CONFIG.delete(receiptKey(recipientReceipt.permissionId))}
+    }
   } else response = await googleFetch(env, { ...config, dailyGoogleRead: false }, user.id, `${base}?supportsAllDrives=true&fields=permissions(id,type,emailAddress,role,permissionDetails),nextPageToken`)
   if (!response.ok) {
     const failure = await response.json().catch(() => ({}))
@@ -1478,9 +1501,18 @@ async function handleDriveSharing(request, env, config) {
   const result = await response.json()
   if (request.method === 'POST') {
     if(!result.id)throw Object.assign(new Error('לא התקבל אישור שיתוף. בדקו ב-Drive לפני ניסיון נוסף.'),{status:502})
-    try{await env.CONFIG.put(`drive-share:${user.id}:${body.fileId}:${result.id}`, JSON.stringify({ projectId: body.projectId, at: new Date().toISOString() }))}catch{console.error('Drive share confirmed; revocation tracking pending')}
+    const receipt={projectId:body.projectId,at:new Date().toISOString(),email:body.email,role:body.role,permissionId:result.id}
+    const preexisting=(priorPermissions?.permissions || []).some(permission=>driveShareRecipient(permission.emailAddress)===driveShareRecipient(body.email))
+    try{
+      if(!preexisting)await env.CONFIG.put(receiptKey(result.id),JSON.stringify(receipt))
+      if(canTrackRecipient)await env.CONFIG.put(await recipientKey(body.email),JSON.stringify(receipt))
+    }catch{console.error('Drive share confirmed; revocation tracking pending')}
   }
-  if (request.method === 'GET') result.permissions = await Promise.all((result.permissions || []).map(async permission => ({ ...permission, canRevoke: Boolean(await env.CONFIG.get(`drive-share:${user.id}:${body.fileId}:${permission.id}`, 'json')) && !(permission.permissionDetails || []).some(detail => detail.inherited) })))
+  if (request.method === 'GET') result.permissions = await Promise.all((result.permissions || []).map(async permission => {
+    const receipt=directDriveShare(permission)?await env.CONFIG.get(receiptKey(permission.id),'json'):null
+    const resolved=!receipt && directDriveShare(permission)?await env.CONFIG.get(await recipientKey(permission.emailAddress),'json'):null
+    return {...permission,canRevoke:directDriveShare(permission) && (receipt?.projectId===body.projectId || matchesDriveShare(resolved,permission,body.projectId))}
+  }))
   return apiJson(request, result)
 }
 
