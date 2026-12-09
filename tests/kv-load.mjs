@@ -97,6 +97,31 @@ try {
   }
   assert.equal(results[6].counts.write, 1)
   assert.equal(results[5].counts.write, 25)
+  // Compare this release with its actual main baseline for one cold 20-row
+  // inbox summary and one explicit refresh. Browser deduplication is measured
+  // separately; all provider responses here are synthetic.
+  for(const [name,worker] of [['inbox-f11afff',(await import(historicalModule('f11afff','worker/src/index.js'))).default],['inbox-current',current]]){
+    const counts={read:0,write:0,delete:0,list:0},provider={gmail:0},steps=[]
+    const values=new Map([['rameng:admin-config:v1',{supabaseUrl:'https://synthetic.supabase.co',supabaseAnonKey:'synthetic'}],['rameng:google-tokens:v2:owner',{access_token:'synthetic',email:'qa@example.test',expires_at:Date.now()+3600000}]])
+    const env={CONFIG:{get:async key=>{counts.read++;return structuredClone(values.get(key) || null)},put:async(key,value)=>{counts.write++;values.set(key,JSON.parse(value))},delete:async key=>{counts.delete++;values.delete(key)},list:async()=>{counts.list++;return {keys:[],list_complete:true}}}}
+    globalThis.fetch=async target=>{
+      const url=new URL(target)
+      if(url.origin==='https://synthetic.supabase.co')return url.pathname==='/auth/v1/user'?Response.json({id:'owner'}):Response.json([{role:'admin'}])
+      assert.equal(url.origin,'https://gmail.googleapis.com');provider.gmail++
+      if(url.pathname.endsWith('/profile'))return Response.json({historyId:'123'})
+      if(url.pathname.endsWith('/labels/INBOX'))return Response.json({messagesUnread:20})
+      if(url.pathname.endsWith('/messages'))return Response.json({messages:Array.from({length:20},(_,i)=>({id:`synthetic-${i}`}))})
+      assert.match(url.pathname,/\/messages\/synthetic-\d+$/)
+      return Response.json({id:url.pathname.split('/').at(-1),threadId:'synthetic-thread',labelIds:['INBOX','UNREAD'],payload:{headers:[{name:'Subject',value:'Controlled synthetic summary'}]}})
+    }
+    for(const step of ['cold','explicit-refresh']){
+      const response=await worker.fetch(new Request('https://synthetic.test/api/google/gmail/inbox',{headers:{authorization:'Bearer synthetic'}}),env)
+      assert.equal(response.status,200);assert.equal((await response.json()).messages.length,20);steps.push({step,kv:{...counts},provider:{...provider}})
+    }
+    results.push({name,workload:'cold 20-message inbox plus one explicit refresh; synthetic Google and KV',counts,provider,steps})
+  }
+  assert.deepEqual(results.at(-1).counts,results.at(-2).counts)
+  assert.deepEqual(results.at(-1).provider,results.at(-2).provider)
 } finally {
   globalThis.fetch = originalFetch
   console.log = originalLog

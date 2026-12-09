@@ -2,11 +2,42 @@ import {test,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 import {eligibleAssignment,externalTaskProjection,taskAccess,accessHash} from '../worker/src/taskAccess.js'
+import {assertDriveFolder,driveFolderProviderError} from '../worker/src/driveFolders.js'
 const runtime=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,entries:[]},server:{middlewareMode:true},appType:'custom'})
 after(()=>runtime.close())
 const cache=await runtime.ssrLoadModule('/src/lib/mailCache.ts')
 const assignment=await runtime.ssrLoadModule('/src/lib/taskAssignment.ts')
 const workspace={contacts:[{id:'a',email:'qa@example.test'},{id:'b'}],projects:[{id:'p',clientIds:['a']}]}
+
+test('mail summary reads coalesce, release failures, and isolate mailbox and invalidation generations',async()=>{
+ let calls=0,finish
+ const key=cache.mailboxKey('o','u','one@example.test','','inbox','')
+ const read=()=>{calls++;return new Promise(resolve=>{finish=resolve})}
+ const first=cache.coalesceMailboxRead(key,read),second=cache.coalesceMailboxRead(key,read)
+ assert.equal(calls,1);finish('first');assert.deepEqual(await Promise.all([first,second]),['first','first'])
+ const epoch=cache.mailboxEpoch(),old=cache.coalesceMailboxRead(key,read),finishOld=finish
+ cache.clearMailboxes();assert.notEqual(cache.mailboxEpoch(),epoch)
+ const fresh=cache.coalesceMailboxRead(key,read);finishOld('old');await old
+ assert.equal(cache.coalesceMailboxRead(key,read),fresh,'late cleanup must not remove a new generation request')
+ finish('fresh');assert.equal(await fresh,'fresh')
+ await assert.rejects(cache.coalesceMailboxRead(key,async()=>{throw Error('network')}))
+ assert.equal(await cache.coalesceMailboxRead(key,async()=>42),42)
+ const other=cache.mailboxKey('o','u','two@example.test','','inbox','')
+ assert.equal(await cache.coalesceMailboxRead(other,async()=>99),99)
+})
+
+for(const [status,category] of [[401,'reconnect_required'],[403,'drive_folder_forbidden'],[404,'drive_folder_unavailable'],[429,'provider_rate_limit'],[503,'provider_unavailable']])test(`Drive distinguishes HTTP ${status} without implying a trashed folder`,()=>{
+ const error=driveFolderProviderError(status)
+ assert.equal(error.category,category);assert.doesNotMatch(error.message,/באשפה/)
+})
+test('Drive distinguishes trashed folders, non-folders, invalid parents and valid folders',()=>{
+ const folder={id:'controlled',mimeType:'application/vnd.google-apps.folder'}
+ assert.equal(assertDriveFolder(folder),folder)
+ assert.throws(()=>assertDriveFolder({...folder,trashed:true}),e=>e.category==='drive_folder_trashed')
+ assert.throws(()=>assertDriveFolder({...folder,mimeType:'application/pdf'}),e=>e.category==='drive_not_folder')
+ assert.throws(()=>assertDriveFolder({...folder,mimeType:'application/pdf'},'parent'),/יעד היצירה אינו תיקייה/)
+ assert.equal(driveFolderProviderError(403,{error:{errors:[{reason:'userRateLimitExceeded'}]}}).category,'provider_rate_limit')
+})
 test('all assignment layers accept general contacts and reject unrelated project contacts',()=>{
  for(const [project,contact,valid] of [[undefined,'b',true],['p','a',true],['p','b',false],['missing','a',false],[undefined,'missing',false]]){
   assert.equal(assignment.eligibleExternalContact(workspace,project,contact),valid)

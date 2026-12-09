@@ -572,12 +572,38 @@ function googleFixture(t, handler, role = 'admin', ancestry = {}) {
     if (String(url).includes('/rest/v1/memberships')) return Response.json([{ role, permissions: null }])
     if(String(url).endsWith('/rpc/get_workspace_state'))return Response.json([{data:{projects:[{id:'project'}],tasks:[]}}])
     assert.equal(init.headers.authorization, 'Bearer qa-google-token')
-    if (new URL(url).searchParams.get('fields') === 'id,parents,trashed,mimeType') { const id = decodeURIComponent(new URL(url).pathname.split('/').at(-1)); return Response.json({ id, parents: ancestry[id] || [] }) }
+    if (new URL(url).searchParams.get('fields') === 'id,parents,trashed,mimeType') { const id = decodeURIComponent(new URL(url).pathname.split('/').at(-1)); return Response.json({ id, mimeType:'application/vnd.google-apps.folder', parents: ancestry[id] || [] }) }
     return handler(new URL(url), init)
   })
   t.mock.method(console, 'error', () => undefined)
   return { privateEnv, kv }
 }
+
+for (const fail of [false,true]) test(`Drive unlink ${fail?'preserves its association when reservation removal fails':'clears only the caller project reservation without deleting Google files'}`,async t=>{
+  const {privateEnv,kv}=googleFixture(t,async()=>{throw Error('Unlink must never contact Google')})
+  privateEnv.SUPABASE_SECRET_KEY='qa-service-key'
+  const priorFetch=globalThis.fetch,removed=[]
+  t.mock.method(globalThis,'fetch',async(url,init={})=>{
+    if(new URL(url).pathname==='/rest/v1/drive_folder_creations'){
+      assert.equal(init.method,'DELETE');assert.equal(init.headers.get?.('authorization') || init.headers.authorization,'Bearer qa-service-key')
+      assert.equal(new URL(url).searchParams.get('user_id'),'eq.qa');assert.equal(new URL(url).searchParams.get('project_id'),'eq.project')
+      removed.push(String(url));return fail?Response.json({message:'controlled failure'},{status:503}):new Response(null,{status:204})
+    }
+    return priorFetch(url,init)
+  })
+  const association={id:'trashed-qa-folder'};kv.set('drive-project-folder:qa:project',association);kv.set('drive-project-folder:other:project',{id:'unrelated'})
+  const response=await worker.fetch(new Request('https://qa.example.test/api/google/drive/project-folder?projectId=project',{method:'DELETE',headers:{authorization:'Bearer qa-token','x-rameng-org':'org'}}),privateEnv)
+  assert.equal(response.status,fail?502:200);assert.equal(removed.length,1)
+  assert.equal(kv.has('drive-project-folder:qa:project'),fail);assert.deepEqual(kv.get('drive-project-folder:other:project'),{id:'unrelated'})
+  if(fail)assert.deepEqual(kv.get('drive-project-folder:qa:project'),association)
+})
+
+for(const [provider,status,category,file] of [[404,404,'drive_folder_unavailable',{}],[403,403,'drive_folder_forbidden',{}],[503,503,'provider_unavailable',{}],[200,409,'drive_not_folder',{id:'qa-folder',mimeType:'application/pdf'}],[200,409,'drive_folder_trashed',{id:'qa-folder',mimeType:'application/vnd.google-apps.folder',trashed:true}]])test(`Drive read categorizes ${category} while preserving the stored association`,async t=>{
+  const {privateEnv,kv}=googleFixture(t,async()=>Response.json(file,{status:provider}))
+  kv.set('drive-project-folder:qa:project',{id:'qa-folder'})
+  const response=await worker.fetch(request('/api/google/drive/project-folder?projectId=project'),privateEnv)
+  assert.equal(response.status,status);assert.equal((await response.json()).category,category);assert.deepEqual(kv.get('drive-project-folder:qa:project'),{id:'qa-folder'})
+})
 
 test('Google OAuth callback preserves its redirect when adding diagnostic headers and rejects replay', async t => {
   const kv=new Map([['rameng:admin-config:v1',config],['rameng:oauth-state:callback-fixture',{userId:'callback-user',email:'qa@example.test'}]])
@@ -619,7 +645,7 @@ function projectMailFixture(t, googleHandler, role = 'admin', failReference = fa
     if (String(url).includes('/rest/v1/memberships')) return Response.json([{ role, permissions: null }])
     if (String(url).endsWith('/rpc/get_workspace_state')) { assert.equal(init.headers.authorization, 'Bearer qa-token'); return Response.json([{ data: { projects: [{ id: 'project', categoryIds: ['architecture'] }], categories: [{ id: 'architecture', name: 'אדריכלות' }], tasks: [{ id: 'task', projectId: 'project' }, { id: 'other-task', projectId: 'other' }] } }]) }
     assert.equal(init.headers.authorization, 'Bearer qa-google-token')
-    if (new URL(url).searchParams.get('fields') === 'id,parents,trashed,mimeType') { const id = decodeURIComponent(new URL(url).pathname.split('/').at(-1)); return Response.json({ id, parents: ancestry[id] || [] }) }
+    if (new URL(url).searchParams.get('fields') === 'id,parents,trashed,mimeType') { const id = decodeURIComponent(new URL(url).pathname.split('/').at(-1)); return Response.json({ id, mimeType:'application/vnd.google-apps.folder', parents: ancestry[id] || [] }) }
     return googleHandler(new URL(url), init)
   })
   t.mock.method(console, 'error', () => undefined)

@@ -7,8 +7,9 @@ const {chromium}=createRequire(join(resolve(process.env.RAMENG_TEST_BROWSER_RUNT
 const base='http://127.0.0.1:4191',results=[]
 const server=await createServer({configFile:'tests/qa.config.mjs',server:{port:4191,strictPort:true}});await server.listen()
 const browser=await chromium.launch({headless:true})
-async function scenario(name,run,route='tasks',width=1440){
+async function scenario(name,run,route='tasks',width=1440,initial={}){
  const context=await browser.newContext({viewport:{width,height:950}}),page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(60000)
+ await context.addInitScript(values=>{for(const [key,value] of Object.entries(values))localStorage.setItem(key,value)},initial)
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
  try{await page.goto(base+'/#app?page='+route);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error)});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/outstanding-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
@@ -16,6 +17,39 @@ async function scenario(name,run,route='tasks',width=1440){
 const save=async page=>{await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor()}
 try{
  await mkdir('artifacts/audit',{recursive:true})
+ await scenario('cold startup prefetch shows loading, never false zero, and deduplicates entry and warm navigation',async page=>{
+  await page.locator('.sidebar').getByRole('button',{name:/^תיבת דואר נכנס/}).click()
+  assert.equal(await page.getByRole('heading',{name:'אין מיילים להצגה',exact:true}).count(),0)
+  assert.equal(await page.getByText('0 הודעות מוצגות',{exact:true}).count(),0)
+  assert.ok(await page.getByText('טוען הודעות...',{exact:true}).count()>0)
+  await page.locator('.mailbox-row:visible').waitFor();assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),1)
+  await page.locator('.sidebar').getByRole('button',{name:/^משימות/}).click();await page.locator('.sidebar').getByRole('button',{name:/^תיבת דואר נכנס/}).click()
+  assert.equal(await page.locator('.mailbox-row:visible').count(),1);assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),1)
+  await page.getByRole('button',{name:'רענון',exact:true}).click();assert.equal(await page.locator('.mailbox-row:visible').count(),1)
+  await page.waitForFunction(()=>Number(localStorage.getItem('qa-inbox-requests'))===2);await page.getByRole('button',{name:'רענון',exact:true}).waitFor()
+ },'overview',1440,{'qa-inbox-delay':'1800'})
+ await scenario('genuine empty inbox appears only after a successful result',async page=>{
+  assert.equal(await page.getByRole('heading',{name:'אין מיילים להצגה',exact:true}).count(),0)
+  await page.getByRole('heading',{name:'אין מיילים להצגה',exact:true}).waitFor();await page.getByText('0 הודעות מוצגות',{exact:true}).waitFor()
+ },'inbox',1440,{'qa-inbox-delay':'500','qa-inbox-empty':'1'})
+ await scenario('first-load error has its own state and explicit retry loads messages',async page=>{
+  await page.getByText('תקלה זמנית בדואר',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('heading',{name:'אין מיילים להצגה',exact:true}).count(),0);assert.equal(await page.getByText('0 הודעות מוצגות',{exact:true}).count(),0)
+  await page.evaluate(()=>localStorage.removeItem('qa-inbox-error'));await page.getByRole('button',{name:'רענון',exact:true}).click();await page.locator('.mailbox-row:visible').waitFor()
+ },'inbox',1440,{'qa-inbox-error':'1'})
+ await scenario('mailbox change isolates pending reads and prevents old results from replacing the new mailbox',async page=>{
+  await page.waitForFunction(()=>Number(localStorage.getItem('qa-inbox-requests'))===1)
+  await page.evaluate(()=>{localStorage.setItem('qa-mailbox-email','new@example.test');localStorage.setItem('qa-inbox-subject','New mailbox only');localStorage.setItem('qa-inbox-delay','50');window.dispatchEvent(new CustomEvent('rameng-mailbox-status',{detail:{connected:true,email:'new@example.test'}}))})
+  await page.locator('.mailbox-subject').filter({hasText:'New mailbox only'}).waitFor();await page.waitForTimeout(1700)
+  assert.equal(await page.locator('.mailbox-subject').filter({hasText:'Old mailbox only'}).count(),0);assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),2)
+ },'inbox',1440,{'qa-inbox-delay':'1500','qa-inbox-subject':'Old mailbox only'})
+ await scenario('Drive stale-link recovery is explicit, keeps Google files, and permits a fresh creation intent',async page=>{
+  await page.getByRole('button',{name:'ביטול הקישור הקודם',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'יצירת תיקייה חדשה',exact:true}).isEnabled(),false)
+  assert.equal(await page.getByRole('button',{name:'חיבור הרשאת צפייה בתיקיות Drive',exact:true}).count(),0)
+  await page.getByRole('button',{name:'ביטול הקישור הקודם',exact:true}).click();await page.getByRole('dialog',{name:'אישור מחיקה'}).getByRole('button',{name:'אישור מחיקה',exact:true}).click()
+  await page.getByText('הקישור בוטל',{exact:true}).waitFor();await page.getByRole('button',{name:'יצירת תיקייה חדשה',exact:true}).click();await page.getByText('התיקייה חוברה',{exact:true}).waitFor()
+  assert.ok(await page.getByRole('link',{name:'פתיחת התיקייה',exact:true}).getAttribute('href'))
+ },'projects&project=qa-project&tab=drive',1440,{'qa-drive-folder-error':'1'})
  await scenario('mail navigation preserves rows, filters, pagination cache and request count; failed refresh keeps rows',async page=>{
   await page.locator('.mailbox-row').waitFor();await page.getByLabel('סינון לפי מצב קריאה').selectOption('unread')
   const count=await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests')))

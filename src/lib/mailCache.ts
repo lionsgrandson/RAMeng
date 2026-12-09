@@ -7,6 +7,17 @@ export interface MailSnapshot {
 }
 const prefix = 'rameng-mailbox-v1:'
 const memory = new Map<string, MailSnapshot>()
+const pending = new Map<string, Promise<unknown>>()
+let epoch = 0
+export const mailboxEpoch = () => epoch
+// Coalesce summary reads only. The key includes the verified user and mailbox.
+export function coalesceMailboxRead<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const existing = pending.get(key)
+  if (existing) return existing as Promise<T>
+  const request = read().finally(() => { if (pending.get(key) === request) pending.delete(key) })
+  pending.set(key, request)
+  return request
+}
 export function mailboxKey(org: string, user: string, mailbox: string, project: string, folder: string, query: string) {
   return prefix + JSON.stringify([org, user, mailbox.toLowerCase(), project, folder, query])
 }
@@ -33,6 +44,8 @@ export function writeMailbox(key: string, value: MailSnapshot) {
   } catch { /* In-memory navigation remains available when storage is full. */ }
 }
 export function clearMailboxes() {
+  epoch++
+  pending.clear()
   memory.clear()
   try { Object.keys(sessionStorage).filter(key => key.startsWith(prefix)).forEach(key => sessionStorage.removeItem(key)) } catch { /* optional persistence */ }
 }

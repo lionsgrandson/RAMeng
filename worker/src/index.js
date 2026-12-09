@@ -9,6 +9,7 @@ import { queueDriveUpload, runDriveQueue } from "./driveQueue.js"
 import { cachedGoogleRead, googleReadHash, refreshGoogleReads } from "./googleSync.js"
 import { scheduledJobs } from "./cronSchedule.js"
 import { environmentIdentity, failureCategory, observeKv, operationContext, saveCursor, sharedRead } from './kvDiagnostics.js'
+import {assertDriveFolder,driveFolderProviderError} from './driveFolders.js'
 import { googleIntegrationStatus } from './integrationStatus.js'
 import { createClient } from '@supabase/supabase-js'
 import { cleanMailHtml, mailContent } from './mailHtml.js'
@@ -1262,7 +1263,7 @@ function escapeDriveQuery(value) {
 }
 
 async function assertDriveWritable(env, config, userId, fileId, allowTargetReadOnly = false) {
-  let frontier = [fileId]; const seen = new Set()
+  let frontier = [fileId]; const seen = new Set(); let targetFile
   for (let depth = 0; depth < 30 && frontier.length; depth++) {
     const next = []
     for (const id of frontier) {
@@ -1272,14 +1273,16 @@ async function assertDriveWritable(env, config, userId, fileId, allowTargetReadO
       if (await env.CONFIG.get(`drive-protected-folder:${id}`, 'json') || (!(allowTargetReadOnly && id === fileId) && await env.CONFIG.get(`drive-readonly-folder:${userId}:${id}`, 'json'))) throw Object.assign(new Error('התיקייה או תיקיית האב מוגנת משינויים'), { status: 403 })
       // Never use the daily metadata cache for write authorization.
       const response = await googleFetch(env, { ...config, dailyGoogleRead: false }, userId, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,parents,trashed,mimeType&supportsAllDrives=true`)
-      if (!response.ok) throw Object.assign(new Error('לא ניתן לאמת את הרשאות תיקיית האב. חברו הרשאת צפייה בתיקיות Drive או בחרו תיקייה קיימת.'), { status: 403 })
-      const file = await response.json()
+      const file = await upstreamJson(response,'google_drive')
+      if (!response.ok) throw driveFolderProviderError(response.status,file,'parent')
       if (!file.id || file.trashed) throw Object.assign(new Error('הקובץ או תיקיית האב אינם זמינים'), { status: 403 })
+      if(id===fileId)targetFile=file
       next.push(...(file.parents || []))
     }
     frontier = next
   }
   if (frontier.length) throw Object.assign(new Error('לא ניתן לאמת את מסלול התיקייה'), { status: 403 })
+  return targetFile
 }
 
 async function handleDriveProjectFolder(request, env, config) {
@@ -1299,8 +1302,9 @@ async function handleDriveProjectFolder(request, env, config) {
   if (folderId) {
     if (!/^[a-zA-Z0-9_-]+$/.test(folderId)) throw Object.assign(new Error('מזהה תיקייה לא תקין'), { status: 400 })
     const folderResponse = await googleFetch(env, config, user.id, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType,trashed,webViewLink,capabilities(canAddChildren)&supportsAllDrives=true`)
-    const folder = await folderResponse.json()
-    if (!folderResponse.ok || folder.trashed || folder.mimeType !== 'application/vnd.google-apps.folder') throw Object.assign(new Error('בחרו את התיקייה דרך בוחר Google כדי להעניק גישה. אם עדיין אינה זמינה, בדקו שהיא משותפת עם החשבון המחובר.'), { status: folderResponse.ok ? 400 : folderResponse.status })
+    const folder = await upstreamJson(folderResponse,'google_drive')
+    if (!folderResponse.ok) throw driveFolderProviderError(folderResponse.status,folder,requestedId?'selected':'linked')
+    assertDriveFolder(folder,requestedId?'selected':'linked')
     if (body.readOnly === false && folder.capabilities?.canAddChildren === false) throw Object.assign(new Error('יש לכם הרשאת צפייה בלבד בתיקייה. להעלאה נדרשת הרשאת עריכה.'), { status: 403 })
     const protectedFolder = Boolean(await env.CONFIG.get(`drive-protected-folder:${folder.id}`, 'json'))
     const result = { id: folder.id, name: folder.name, readOnly: protectedFolder || body.readOnly !== false, protected: protectedFolder, webViewLink: folder.webViewLink || `https://drive.google.com/drive/folders/${folder.id}` }
@@ -1311,7 +1315,7 @@ async function handleDriveProjectFolder(request, env, config) {
     return apiJson(request, result)
   }
   if (!name) throw Object.assign(new Error('חסר שם פרויקט'), { status: 400 })
-  await assertDriveWritable(env, config, user.id, parentId)
+  assertDriveFolder(await assertDriveWritable(env, config, user.id, parentId),'parent')
 
   const search = new URL('https://www.googleapis.com/drive/v3/files')
   search.searchParams.set('q', `'${escapeDriveQuery(parentId)}' in parents and name='${escapeDriveQuery(name)}' and mimeType='application/vnd.google-apps.folder' and trashed=false`)
@@ -1319,7 +1323,7 @@ async function handleDriveProjectFolder(request, env, config) {
   search.searchParams.set('pageSize', '10')
   const searchResponse = await googleFetch(env, config, user.id, search.toString())
   const searchBody = await searchResponse.json()
-  if (!searchResponse.ok) throw Object.assign(new Error(localizedExternalError(searchBody.error?.message, 'חיפוש התיקייה ב-Drive נכשל')), { status: searchResponse.status })
+  if (!searchResponse.ok) throw driveFolderProviderError(searchResponse.status,searchBody,'parent')
   if (searchBody.files?.[0]) { const folder = { id: searchBody.files[0].id, webViewLink: searchBody.files[0].webViewLink || `https://drive.google.com/drive/folders/${searchBody.files[0].id}` }; await env.CONFIG.put(key, JSON.stringify(folder)); return apiJson(request, folder) }
 
   const admin=supabaseAdmin(env,config)
@@ -1348,7 +1352,8 @@ async function handleDriveProjectFolder(request, env, config) {
   })
   if(response.status===409)response=await googleFetch(env,config,user.id,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(reservedId)}?fields=id,name,webViewLink,mimeType,trashed&supportsAllDrives=true`)
   const result = await response.json()
-  if (!response.ok || result.trashed) throw Object.assign(new Error(localizedExternalError(result.error?.message, 'יצירת התיקייה ב-Drive נכשלה')), { status: response.status })
+  if (!response.ok) throw driveFolderProviderError(response.status,result)
+  if(result.trashed)assertDriveFolder(result)
   const folder = { id: result.id, webViewLink: result.webViewLink || `https://drive.google.com/drive/folders/${result.id}` }; await env.CONFIG.put(key, JSON.stringify(folder)); return apiJson(request, folder)
 }
 
@@ -1358,14 +1363,20 @@ async function handleDriveProjectFolderRead(request, env, config) {
   const orgId=new URL(request.url).searchParams.get('orgId') || request.headers.get('x-rameng-org')
   await requireOrgAreaAction(request,env,config,user,orgId,'files',[request.method==='DELETE'?'delete':'view'])
   await mailProjectContext(request,env,config,user,{orgId,projectId})
-  if (request.method === 'DELETE') { await env.CONFIG.delete(`drive-project-folder:${user.id}:${projectId}`); return apiJson(request, { folder: null }) }
+  if (request.method === 'DELETE') {
+    // Explicit unlink starts a new creation intent. Never delete the Google folder.
+    const removed=await supabaseAdmin(env,config).from('drive_folder_creations').delete().eq('user_id',user.id).eq('project_id',projectId)
+    if(removed.error)throw Object.assign(new Error('ביטול הקישור נכשל. נסו שוב.'),{status:502})
+    await env.CONFIG.delete(`drive-project-folder:${user.id}:${projectId}`)
+    return apiJson(request, { folder: null })
+  }
   const folder = await env.CONFIG.get(`drive-project-folder:${user.id}:${projectId}`, 'json') || null
   if (folder && await env.CONFIG.get(`drive-protected-folder:${folder.id}`, 'json')) { folder.readOnly = true; folder.protected = true }
   if (folder) {
     const response = await googleFetch(env,{...config,dailyGoogleRead:false},user.id,`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}?supportsAllDrives=true&fields=id,name,mimeType,trashed,webViewLink,capabilities(canAddChildren)`)
-    if (!response.ok) throw Object.assign(new Error(response.status===404 ? 'התיקייה המקושרת נמחקה או שאינה זמינה לחשבון Google שלך. בחרו תיקייה אחרת או בקשו הרשאה.' : 'לא ניתן לפתוח את התיקייה המקושרת. בדקו חיבור והרשאות Google Drive.'),{status:response.status})
-    const live=await response.json()
-    if (live.trashed || live.mimeType!=='application/vnd.google-apps.folder') throw Object.assign(new Error('התיקייה המקושרת הועברה לאשפה או אינה תיקייה. אפשר לבחור תיקייה אחרת.'),{status:409})
+    const live=await upstreamJson(response,'google_drive')
+    if (!response.ok) throw driveFolderProviderError(response.status,live)
+    assertDriveFolder(live)
     folder.name=live.name;folder.webViewLink=live.webViewLink || folder.webViewLink;folder.canUpload=live.capabilities?.canAddChildren!==false
   }
   return apiJson(request, { folder })

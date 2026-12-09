@@ -8,7 +8,7 @@ await server.listen()
 const browser = await chromium.launch({headless:true,...(process.env.RAMENG_TEST_CHROMIUM?{executablePath:process.env.RAMENG_TEST_CHROMIUM}:{})})
 const interval = 2*60*60*1000
 try {
-  for (const mode of ['mailbox','task','unread']) {
+  for (const mode of ['mailbox','task','unread','prefetch']) {
     const context = await browser.newContext()
     let reads = 0, reconnect = false
     await context.route('**/*', async route => {
@@ -33,9 +33,18 @@ try {
     if (mode === 'unread') await page.locator('output').filter({hasText:'8:false'}).waitFor()
     else await refresh.waitFor({state:'visible'})
     await page.waitForFunction(() => !document.querySelector('button.secondary')?.disabled)
-    if(mode==='mailbox')await page.getByText(/סנכרון אחרון:/).waitFor()
+    if(mode==='mailbox' || mode==='prefetch')await page.getByText(/סנכרון אחרון:/).waitFor()
     const initial = reads
     assert.ok(initial > 0,`${mode}: initial load`)
+    if(mode==='prefetch'){
+      await page.clock.runFor(interval*2+1000)
+      assert.equal(reads,initial,'prefetched hidden mailbox does not poll Gmail')
+      await page.getByRole('button',{name:'Show inbox'}).click()
+      await assertEventually(()=>reads>initial,'entering an overdue mailbox revalidates')
+      await page.waitForFunction(()=>!document.querySelector('button.secondary')?.disabled)
+      console.log('PASS prefetch: one startup read, no hidden polling, overdue entry revalidates')
+      await context.close();continue
+    }
     await page.clock.runFor(interval-1000)
     await page.evaluate(() => {window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'))})
     assert.equal(reads,initial,`${mode}: no automatic reads before two hours, including focus/online/visibility`)
