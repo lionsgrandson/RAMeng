@@ -1119,21 +1119,21 @@ test('Drive sharing verifies project ancestry and revokes only CRM-created permi
   assert.equal((await worker.fetch(revoke('permission'), privateEnv)).status, 200); assert.equal(mutations, 2)
 })
 
-for(const outcome of ['resolved','inherited','owner','different-recipient','changed-role','different-project','preexisting'])test(`Drive alias grant reconciliation protects ${outcome}`,async t=>{
+for(const outcome of ['resolved','inherited','owner','different-recipient','changed-role','different-project','preexisting','partial'])test(`Drive alias grant reconciliation protects ${outcome}`,async t=>{
   let granted=false,writes=0
   const permission={id:'resolved-permission',type:'user',emailAddress:outcome==='different-recipient'?'other@gmail.com':'qa@gmail.com',role:outcome==='owner'?'owner':outcome==='changed-role'?'commenter':'reader',permissionDetails:[{inherited:outcome==='inherited'}]}
   const {privateEnv,kv}=projectMailFixture(t,async(url,init)=>{
     if(url.pathname.endsWith('/files/file'))return Response.json({id:'file',parents:['folder']})
     if(init.method==='POST'){granted=true;writes++;return Response.json({id:'invitation-permission',type:'user',emailAddress:'q.a+acceptance@googlemail.com',role:'reader'})}
     if(init.method==='DELETE'){writes++;return new Response(null,{status:204})}
-    if(url.pathname.endsWith('/permissions'))return Response.json({permissions:granted || outcome==='preexisting'?[permission]:[]})
+    if(url.pathname.endsWith('/permissions'))return Response.json({permissions:granted || outcome==='preexisting'?[permission]:[],...(outcome==='partial'?{nextPageToken:'more'}:{})})
     if(url.pathname.endsWith('/permissions/resolved-permission'))return Response.json(permission)
     throw Error('Unexpected controlled provider route')
   })
   kv.set('drive-project-folder:qa:project',{id:'folder',readOnly:false})
   const body={orgId:'org',projectId:'project',fileId:'file',email:'q.a+acceptance@googlemail.com',role:'reader'}
   const posted=await worker.fetch(request('/api/google/drive/sharing',body),privateEnv)
-  if(outcome==='preexisting'){assert.equal(posted.status,409);assert.equal(writes,0);assert.equal([...kv.keys()].some(key=>key.startsWith('drive-share')),false);return}
+  if(['preexisting','partial'].includes(outcome)){assert.equal(posted.status,409);assert.equal(writes,0);assert.equal([...kv.keys()].some(key=>key.startsWith('drive-share')),false);return}
   assert.equal(posted.status,200)
   if(outcome==='different-project'){const key=[...kv.keys()].find(key=>key.startsWith('drive-share-recipient:'));kv.set(key,{...kv.get(key),projectId:'unrelated'})}
   const listed=await worker.fetch(request('/api/google/drive/sharing?orgId=org&projectId=project&fileId=file'),privateEnv)

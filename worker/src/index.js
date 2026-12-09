@@ -1470,6 +1470,7 @@ async function handleDriveSharing(request, env, config) {
       const prior=await googleFetch(env,{...config,dailyGoogleRead:false},user.id,`${base}?supportsAllDrives=true&pageSize=100&fields=permissions(id,type,emailAddress,role,permissionDetails),nextPageToken`)
       if(!prior.ok)throw Object.assign(new Error('לא ניתן לבדוק את השיתוף הקיים. נסו שוב.'),{status:502})
       priorPermissions=await prior.json()
+      if(priorPermissions.nextPageToken)throw Object.assign(new Error('רשימת הרשאות השיתוף חלקית. בדקו את הנמען ב-Google Drive.'),{status:409})
       const existing=(priorPermissions.permissions || []).filter(permission=>driveShareRecipient(permission.emailAddress)===driveShareRecipient(body.email))
       if(existing.length)throw Object.assign(new Error('לנמען כבר יש הרשאה לקובץ. בדקו אותה ב-Google Drive.'),{status:409})
       canTrackRecipient=!priorPermissions.nextPageToken && existing.length===0
