@@ -1,6 +1,6 @@
-# RAMENG manual QA checklist — 1–2 December 2026
+# RAMENG manual QA checklist — updated 9 December 2026
 
-Use the exact application version and environment recorded in the release report. Each case below is a test instruction, not a claim that it has already passed. Record tester/date/version/result/evidence for every case. The requirement matrix links to these case families.
+Use the exact application version and environment recorded in the release report. Each case below is a test instruction, not a claim that it has already passed. Record tester/date/version/result/evidence for every case. The requirement matrix links to these case families. The December 9 additions cover cold inbox entry, stale Drive recovery, PDF revisions and preserved source correspondence. A checklist instruction does not authorize production promotion.
 
 Use Udi’s Chrome profile for authorized live read-only checks. Mutating workflows use a dedicated QA organization, QA accounts, harmless files and a clearly named disposable Google mailbox/recipient. Never substitute an existing client task, contact, draft, shared folder or report. No human password reset is needed for this checklist. Staging shares the existing backend and is not an independent data clone.
 
@@ -24,7 +24,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** A reset is needed to regain access; wrong organization; a network failure is reported as a wrong password.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-AUTH-02 — Reload, restart and multiple-tab session persistence
 
@@ -44,7 +44,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Unexpected password rejection; stale authenticated access after logout; another user’s data.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-AUTH-03 — Membership, developer-only settings and temporary failures
 
@@ -64,7 +64,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** 403 causes logout; a network error sends credentials to another Supabase project; access crosses organizations.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-MAIL-FOLDERS-01 — Inbox, Sent, search and pagination
 
@@ -84,7 +84,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Inbox appears under Sent; stale search results replace the active folder; duplicate rows or a silent provider failure.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRAFTS-01 — Local/Gmail draft creation, list and resume
 
@@ -105,7 +105,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Draft missing, wrong thread/recipient, lost attachments, false “saved” status, or an automatic send.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRAFTS-02 — Discard from folder with confirmation
 
@@ -125,7 +125,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** A thread or unrelated draft is removed; cancellation deletes; deleted draft reappears.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRAFTS-03 — Composer discard with autosave in progress
 
@@ -145,7 +145,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Autosave recreates a provider draft; old body is silently restored; another conversation is deleted.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRAFTS-04 — Competing tabs and provider deletion failure
 
@@ -165,7 +165,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** A second tab silently overwrites/recreates; contents vanish after provider rejection; retries loop forever.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRAFTS-05 — Provider/local pages and legacy recovery
 
@@ -185,7 +185,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** A draft is silently lost at the page boundary; old Gmail text overwrites a newer provider edit.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-MAIL-SYNC-01 — Manual and two-hour automatic refresh
 
@@ -205,7 +205,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Focus causes repeated Gmail calls; refresh button is inert; automatic refresh never resumes.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-MAIL-SYNC-02 — Read/unread, history reset and Trash
 
@@ -225,7 +225,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Wrong thread changes; 409 logs the user out of CRM; unread count is invented as zero; unbounded retry.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-QUOTA-01 — Request and retry efficiency
 
@@ -245,7 +245,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Repeated writes of unchanged drafts, unlimited retries, duplicate sends or credentials/tokens in logs.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-COMPOSE-01 — Recipients, autocomplete, CC/BCC, files and RTL
 
@@ -265,7 +265,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Invalid/injected headers accepted; duplicate addresses; lost file; BCC exposed as a normal visible copy; broken received RTL.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-COMPOSE-02 — Reply, reply all, forward and signature
 
@@ -285,7 +285,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Wrong conversation or recipient; duplicate send; signature/body lost.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-COMPOSE-03 — Ambiguous network response and duplicate send prevention
 
@@ -305,7 +305,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Two delivered messages; an edited body reuses a receipt silently; a cleanup error is presented as safe to resend.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-MAIL-UI-01 — Compact list, thread return and visible actions
 
@@ -325,7 +325,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Send trapped below the viewport, page scroll remains locked, inaccessible modal or unread selection confusion.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-EMAIL-TASK-01 — Reviewed email-to-task creation and duplicate prevention
 
@@ -346,7 +346,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Only a source label with no correspondence access; duplicate tasks; another mailbox’s content visible; contact receives an automatic email.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-EXTERNAL-01 — Internal contact association without access or notice
 
@@ -365,7 +365,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Contact is invited, granted access or emailed simply because it was selected.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-EXTERNAL-02 — Explicit delivery, schedule, cancellation and status
 
@@ -385,7 +385,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Cancelled item sends; wrong recipient; internal notes leaked; repeated provider retry duplicates mail.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-EXTERNAL-03 — Authorized external response and admin visibility
 
@@ -405,7 +405,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Cross-project data, private email/internal notes, forged assignment or silent failure to persist.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-CHOICES-01 — Reusable business options and custom fields
 
@@ -426,7 +426,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Choice disappears after last record/cancel/reload; duplicates proliferate; another organization sees it; forbidden creation available.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-STAFF-01 — Inline staff record, reuse and separate user invitation
 
@@ -447,7 +447,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Staff disappears on user-list refresh; duplicate identity; automatic invitation/password/admin rights; ordinary users can manage team records.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-COLORS-01 — Named custom color picker, persistence and filters
 
@@ -468,7 +468,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Color exists only while referenced; wrong hex/label after reload; client/global selectors diverge; existing task color changes.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-TASKS-01 — Create, edit, comments, files and project association
 
@@ -488,7 +488,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Changes vanish, duplicate task, wrong project/client, private comment appears in outgoing mail.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-TASKS-02 — Subtasks, completion, reopen, archive and deletion
 
@@ -508,7 +508,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Wrong subtree deleted; reopened task remains hidden; attachment/source records unexpectedly deleted.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-TASKS-03 — Hebrew CSV import and supported bulk/report selection
 
@@ -528,7 +528,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Corrupted Hebrew, invented project link, invalid row imported silently, unintended notifications.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DEADLINES-01 — Date-only, timed and inline updates
 
@@ -549,7 +549,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Time converted as UTC incorrectly; one form omits the field; orphan time; Calendar keeps the old time.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DEADLINES-02 — Daylight-saving validation
 
@@ -569,7 +569,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Silent one-hour shift, invalid date accepted, or unrelated task data overwritten.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-PROFESSIONS-01 — Reusable professions across projects, tasks, filters and reports
 
@@ -589,7 +589,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Duplicate task created instead of profession; names/IDs drift; filters use unrelated categories.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-PROJECT-FILTERS-01 — Combined search/client/profession/status/manager/date filters
 
@@ -609,7 +609,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Incorrect AND/OR behavior; client text ignored; date boundary wrong; hidden organization records exposed.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-CONTACTS-01 — Project-specific contacts, assignment relevance and original import
 
@@ -629,7 +629,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** All contacts treated as exclusively global; accidental email-based merge across different intended identities; invented association.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-TABLES-01 — Direct width, visibility, custom columns and density
 
@@ -649,7 +649,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Width totals break; wrong RTL order; saved preference lost; basic adjustment requires multiple screens.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-TABLES-02 — Drag/keyboard order and personal column preferences
 
@@ -669,7 +669,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Order reverses unexpectedly, keyboard cannot move, all columns become irrecoverably hidden.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-RESPONSIVE-01 — Desktop/laptop/tablet/mobile and browser matrix
 
@@ -689,7 +689,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Clipped Send/Save, trapped scrolling/focus, tiny unreachable controls, unexpected browser-specific behavior.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-RESPONSIVE-02 — Keyboard, focus, labels and visual acceptance
 
@@ -709,7 +709,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Focus behind modal, unlabeled control, inaccessible error or unusable contrast.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-CALENDAR-01 — Date/time/create/update/delete/completion and project links
 
@@ -730,7 +730,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Duplicate events, stale time, wrong day/zone, unauthorized calendar write or silent provider failure.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRIVE-01 — One-time existing folder association, navigation and access errors
 
@@ -750,7 +750,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Repeated root selection, wrong folder, disabled control without explanation, or permission bypass.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DRIVE-02 — Upload, externally added file, rename, move and sharing lifecycle
 
@@ -771,7 +771,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Wrong destination, silent failed upload, accidental broad sharing, revoked access still works or retry duplicates files.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-DOCUMENTS-01 — PDF/ZIP/image/Office/large/missing file behavior and Foxit workflow
 
@@ -792,7 +792,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** HTML saved as a PDF, lost previous version, broken Hebrew name, missing-source crash or unsupported archive preview claimed.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-EXECUTION-01 — Execution tracking and recording/transcription specification gate
 
@@ -812,7 +812,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** A notes editor is claimed as transcription; undefined templates/AI/provider introduced; placeholders pretend to save execution records.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-REWRITE-01 — Hebrew suggestion review/apply/reject and provider failures
 
@@ -832,7 +832,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Draft overwritten before approval, invented facts, unapproved provider, automatic send or unlimited calls.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-MEETINGS-01 — Meeting notes, selected tasks, project history and photos
 
@@ -853,7 +853,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Lost selected tasks or notes, duplicated upload, missing photo crashes the whole summary, unsupported transcription claim.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-REPORTS-01 — Templates, weekly periods, sections/items/status/photos and persistence
 
@@ -873,7 +873,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Undefined template silently invented, wrong week/project, missing photos/items/status or overwritten task data.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-REPORTS-02 — Immutable history, export, print/PDF and RTL layout
 
@@ -893,7 +893,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Historical report changes with current edits, broken RTL, blank/photo-truncated PDF, unsafe CSV formula or forbidden fields.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-PERMISSIONS-01 — Role matrix, custom permissions and organization isolation
 
@@ -914,7 +914,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Only UI hiding enforces access, stale custom permissions, cross-organization result, arbitrary security role creation or raw service secret exposure.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-INTEGRITY-01 — Before/after data and backward compatibility
 
@@ -934,7 +934,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Destructive reset, recreated human user, changed password, missing association, overwritten snapshot or deleted client data.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-TESTS-01 — Developer automated verification ledger
 
@@ -954,7 +954,7 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 **Failure indicators:** Static source assertions used as workflow proof, ignored failures, mock coverage described as live provider acceptance.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
 
 ## QA-RELEASE-01 — Staging, production, logs and rollback identity
 
@@ -968,11 +968,95 @@ If a provider, physical device or agreed specification is unavailable, record BL
 
 1. Verify the applied migration and private grants after the encrypted backup. Deploy the candidate through the established staging workflow.
 2. Run dedicated QA persistence and public/deployed-byte/auth/security checks on staging. Inspect the concrete diff and confirm no secrets/unrelated edits.
-3. Commit/push the tested source, deploy production with the established profile and retained assets, and match frontend/Worker identities.
+3. Commit/push the tested source on its review branch. Promote production only when explicitly authorized for this run; otherwise keep its identity unchanged and return a draft PR.
 4. Check production UI/read-only smoke and sanitized logs; record QA cleanup and client acceptance limits. Review the documented code-only rollback without dropping new data tables.
 
-**Expected:** Both environments run the intended tested build/config; no critical regression; exact versions/tests/limitations/rollback are recorded.
+**Expected:** Both environments run the identities intended for the authorized release scope; no critical regression; exact versions/tests/limitations/rollback are recorded.
 
 **Failure indicators:** Version mismatch, fixtures in production, failed build deployed, wrong backend, raw logs/credentials published, or rollback resets client data.
 
-**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED — tester/date/version/evidence: __________
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
+
+## QA-MAIL-COLD-01 — Cold inbox entry, account isolation and read efficiency
+
+| Field | Test instructions |
+| --- | --- |
+| Page/navigation | Authenticated startup → Inbox → Tasks → Inbox |
+| Exact controls | רענון; תיקיות דואר; loading/error/count labels |
+| Permissions | Signed-in user with view permission |
+| Required data | A dedicated QA organization and records named QA-AUDIT-20261201 |
+| Production effect | Reads the connected mailbox. Mutations are restricted to the specifically approved disposable draft; no human mailbox is emptied. |
+
+1. Start a fresh QA browser session on Overview and record inbox/status/link API calls before entering Inbox. Enter during loading and after completion.
+2. Navigate away and back, reload with a summary snapshot, and manually refresh. Confirm rows stay visible during background refresh.
+3. Use isolated provider fixtures for successful empty results, loading failures, mailbox switches and late old responses. Confirm logout removes snapshots.
+4. Discard only an approved disposable draft and refresh. Record startup, navigation, manual-refresh and hidden-idle call counts; distinguish synthetic KV measurements from live API counts.
+
+**Expected:** Cached rows appear immediately; a missing snapshot shows loading until success; genuine empty and errors are distinct. Reads coalesce and stale-account results cannot replace current rows.
+
+**Failure indicators:** False zero/empty during first load, duplicate reads, blanked refresh, cross-account summaries or hidden periodic Gmail polling.
+
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
+
+## QA-DRIVE-RECOVERY-01 — Diagnose and recover a stale folder association
+
+| Field | Test instructions |
+| --- | --- |
+| Page/navigation | Disposable project → דרייב |
+| Exact controls | ניסיון נוסף; ביטול הקישור הקודם; יצירת תיקייה חדשה; בחירת תיקייה קיימת |
+| Permissions | QA administrator with the relevant view/create/edit permissions |
+| Required data | A clearly labeled disposable project/folder and controlled recipient; staging shares live Drive |
+| Production effect | Only the designated QA association, folder/files and controlled file grant are changed. Do not broaden OAuth scopes to obtain a pass. |
+
+1. Record the linked folder ID, connected account and actual Google folder type/Trash state. Distinguish 401/403/404/non-folder/Trash/rate-limit/provider failures with isolated fixtures.
+2. Explicitly unlink only the QA association, preserving Google files; create a fresh QA folder and verify automatic linking after reload.
+3. Select that authorized existing folder, inspect files/subfolders and refresh. Record the destination parent and provider/persistence results.
+4. Share only a synthetic file to the controlled recipient. Verify successful closure, actionable failure without closure, alias-resolution tracking, and revocation. Leave preexisting/inherited permissions untouched.
+
+**Expected:** Stale links have precise actionable errors. Explicit unlink resets only that creation intent; valid folders persist and controlled sharing can be revoked.
+
+**Failure indicators:** Automatic destructive recovery, forced scope expansion, reused trashed reservation, lost project link, changed real sharing or an unrevokable resolved test recipient.
+
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
+
+## QA-PDF-VERSION-01 — Preserve file identity and permissions through an annotated PDF revision
+
+| Field | Test instructions |
+| --- | --- |
+| Page/navigation | Disposable project → דרייב → synthetic PDF |
+| Exact controls | הורדת PDF לעריכה; העלאת גרסת PDF; פתיחת PDF ב-Drive |
+| Permissions | QA administrator with the relevant view/create/edit permissions |
+| Required data | Synthetic original and annotated PDF; controlled folder/recipient; Foxit if already available |
+| Production effect | Updates only the disposable file. No real plan or shared folder is altered. |
+
+1. Upload and open a synthetic PDF; record its file ID, project folder and existing permission list. Download and compare its hash.
+2. If Foxit is available and permitted, annotate/measure and save there. Otherwise record that step BLOCKED and use an explicitly labeled annotated fixture for the independent version-upload test.
+3. Upload the revised PDF through the existing file row. Verify unchanged file ID/name/project/permissions, one row after reload, and matching downloaded revision bytes.
+4. Inspect revision history if available, revoke only the controlled test share and move QA files to recoverable Trash. Never bypass a browser security block.
+
+**Expected:** A revision replaces the intended Drive file without duplicating it or changing access. Editing evidence identifies the actual editor used.
+
+**Failure indicators:** Duplicate file, changed permissions/project association, stale version overwriting a concurrent edit, or a fixture mislabeled as a Foxit execution.
+
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________
+
+## QA-EMAIL-ORIGIN-01 — Retain source correspondence after task notifications
+
+| Field | Test instructions |
+| --- | --- |
+| Page/navigation | Email → projectless QA task → task correspondence |
+| Exact controls | יצירת משימה מהמייל; התכתבות המשימה; המייל המקורי |
+| Permissions | QA administrator with the relevant view/create/edit permissions |
+| Required data | A dedicated QA organization and records named QA-AUDIT-20261201 |
+| Production effect | Creates one labeled QA task and explicitly authorized notice to the controlled recipient only. |
+
+1. Create a projectless task from controlled correspondence and confirm external notifications default off. Save before delivery.
+2. Send only an authorized controlled task notice, which creates a distinct current task thread.
+3. Open task correspondence and switch between the current thread and המייל המקורי. Confirm original incoming mail and reply remain readable inside the task.
+4. Use isolated fixtures to reject stale thread responses and preserve the source reference while switching. Revoke test capability links after acceptance.
+
+**Expected:** The original source remains available even after a new task-delivery thread becomes current; replies target the displayed thread.
+
+**Failure indicators:** A task notice hides/replaces the source reference, account-private correspondence leaks, or a reply targets a stale thread.
+
+**Result:** ☐ PASS ☐ FAIL ☐ BLOCKED ☐ NOT RUN — tester/date/version/evidence: __________

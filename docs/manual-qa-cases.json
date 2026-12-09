@@ -819,11 +819,83 @@
     "steps": [
       "Verify the applied migration and private grants after the encrypted backup. Deploy the candidate through the established staging workflow.",
       "Run dedicated QA persistence and public/deployed-byte/auth/security checks on staging. Inspect the concrete diff and confirm no secrets/unrelated edits.",
-      "Commit/push the tested source, deploy production with the established profile and retained assets, and match frontend/Worker identities.",
+      "Commit/push the tested source on its review branch. Promote production only when explicitly authorized for this run; otherwise keep its identity unchanged and return a draft PR.",
       "Check production UI/read-only smoke and sanitized logs; record QA cleanup and client acceptance limits. Review the documented code-only rollback without dropping new data tables."
     ],
-    "expected": "Both environments run the intended tested build/config; no critical regression; exact versions/tests/limitations/rollback are recorded.",
+    "expected": "Both environments run the identities intended for the authorized release scope; no critical regression; exact versions/tests/limitations/rollback are recorded.",
     "failure": "Version mismatch, fixtures in production, failed build deployed, wrong backend, raw logs/credentials published, or rollback resets client data.",
     "impact": "Deploys application code and additive schema. Shared-backend mutations are confined to isolated QA data."
+  },
+  {
+    "id": "QA-MAIL-COLD-01",
+    "family": "QA-MAIL-COLD",
+    "name": "Cold inbox entry, account isolation and read efficiency",
+    "page": "Authenticated startup → Inbox → Tasks → Inbox",
+    "controls": "רענון; תיקיות דואר; loading/error/count labels",
+    "permissions": "Signed-in user with view permission",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Start a fresh QA browser session on Overview and record inbox/status/link API calls before entering Inbox. Enter during loading and after completion.",
+      "Navigate away and back, reload with a summary snapshot, and manually refresh. Confirm rows stay visible during background refresh.",
+      "Use isolated provider fixtures for successful empty results, loading failures, mailbox switches and late old responses. Confirm logout removes snapshots.",
+      "Discard only an approved disposable draft and refresh. Record startup, navigation, manual-refresh and hidden-idle call counts; distinguish synthetic KV measurements from live API counts."
+    ],
+    "expected": "Cached rows appear immediately; a missing snapshot shows loading until success; genuine empty and errors are distinct. Reads coalesce and stale-account results cannot replace current rows.",
+    "failure": "False zero/empty during first load, duplicate reads, blanked refresh, cross-account summaries or hidden periodic Gmail polling.",
+    "impact": "Reads the connected mailbox. Mutations are restricted to the specifically approved disposable draft; no human mailbox is emptied."
+  },
+  {
+    "id": "QA-DRIVE-RECOVERY-01",
+    "family": "QA-DRIVE-RECOVERY",
+    "name": "Diagnose and recover a stale folder association",
+    "page": "Disposable project → דרייב",
+    "controls": "ניסיון נוסף; ביטול הקישור הקודם; יצירת תיקייה חדשה; בחירת תיקייה קיימת",
+    "permissions": "QA administrator with the relevant view/create/edit permissions",
+    "data": "A clearly labeled disposable project/folder and controlled recipient; staging shares live Drive",
+    "steps": [
+      "Record the linked folder ID, connected account and actual Google folder type/Trash state. Distinguish 401/403/404/non-folder/Trash/rate-limit/provider failures with isolated fixtures.",
+      "Explicitly unlink only the QA association, preserving Google files; create a fresh QA folder and verify automatic linking after reload.",
+      "Select that authorized existing folder, inspect files/subfolders and refresh. Record the destination parent and provider/persistence results.",
+      "Share only a synthetic file to the controlled recipient. Verify successful closure, actionable failure without closure, alias-resolution tracking, and revocation. Leave preexisting/inherited permissions untouched."
+    ],
+    "expected": "Stale links have precise actionable errors. Explicit unlink resets only that creation intent; valid folders persist and controlled sharing can be revoked.",
+    "failure": "Automatic destructive recovery, forced scope expansion, reused trashed reservation, lost project link, changed real sharing or an unrevokable resolved test recipient.",
+    "impact": "Only the designated QA association, folder/files and controlled file grant are changed. Do not broaden OAuth scopes to obtain a pass."
+  },
+  {
+    "id": "QA-PDF-VERSION-01",
+    "family": "QA-PDF-VERSION",
+    "name": "Preserve file identity and permissions through an annotated PDF revision",
+    "page": "Disposable project → דרייב → synthetic PDF",
+    "controls": "הורדת PDF לעריכה; העלאת גרסת PDF; פתיחת PDF ב-Drive",
+    "permissions": "QA administrator with the relevant view/create/edit permissions",
+    "data": "Synthetic original and annotated PDF; controlled folder/recipient; Foxit if already available",
+    "steps": [
+      "Upload and open a synthetic PDF; record its file ID, project folder and existing permission list. Download and compare its hash.",
+      "If Foxit is available and permitted, annotate/measure and save there. Otherwise record that step BLOCKED and use an explicitly labeled annotated fixture for the independent version-upload test.",
+      "Upload the revised PDF through the existing file row. Verify unchanged file ID/name/project/permissions, one row after reload, and matching downloaded revision bytes.",
+      "Inspect revision history if available, revoke only the controlled test share and move QA files to recoverable Trash. Never bypass a browser security block."
+    ],
+    "expected": "A revision replaces the intended Drive file without duplicating it or changing access. Editing evidence identifies the actual editor used.",
+    "failure": "Duplicate file, changed permissions/project association, stale version overwriting a concurrent edit, or a fixture mislabeled as a Foxit execution.",
+    "impact": "Updates only the disposable file. No real plan or shared folder is altered."
+  },
+  {
+    "id": "QA-EMAIL-ORIGIN-01",
+    "family": "QA-EMAIL-ORIGIN",
+    "name": "Retain source correspondence after task notifications",
+    "page": "Email → projectless QA task → task correspondence",
+    "controls": "יצירת משימה מהמייל; התכתבות המשימה; המייל המקורי",
+    "permissions": "QA administrator with the relevant view/create/edit permissions",
+    "data": "A dedicated QA organization and records named QA-AUDIT-20261201",
+    "steps": [
+      "Create a projectless task from controlled correspondence and confirm external notifications default off. Save before delivery.",
+      "Send only an authorized controlled task notice, which creates a distinct current task thread.",
+      "Open task correspondence and switch between the current thread and המייל המקורי. Confirm original incoming mail and reply remain readable inside the task.",
+      "Use isolated fixtures to reject stale thread responses and preserve the source reference while switching. Revoke test capability links after acceptance."
+    ],
+    "expected": "The original source remains available even after a new task-delivery thread becomes current; replies target the displayed thread.",
+    "failure": "A task notice hides/replaces the source reference, account-private correspondence leaks, or a reply targets a stale thread.",
+    "impact": "Creates one labeled QA task and explicitly authorized notice to the controlled recipient only."
   }
 ]

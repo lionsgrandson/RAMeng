@@ -55,9 +55,22 @@ if(process.argv[2]==='backup'){
    const id=createdUser.data.user.id;created.push({id,email});assert.equal((await admin.from('memberships').insert({org_id:orgId,user_id:id,role})).error,null)
    const client=createClient(connection.url,connection.publishableKey,options);clients.push(client);const login=await client.auth.signInWithPassword({email,password});assert.equal(login.error,null)
    const headers={authorization:`Bearer ${login.data.session.access_token}`,'x-rameng-org':orgId,'content-type':'application/json'}
-   people[role]={id,email,password,client,call:async(path,method='GET',body)=>boundedFetch(origin+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})})}
+   people[role]={id,email,password,client,headers,call:async(path,method='GET',body)=>boundedFetch(origin+path,{method,headers,...(body?{body:JSON.stringify(body)}:{})})}
   }
   const qa=people.admin,viewer=people.viewer,key=`compose:qa-full:${runId}`,requestKey=randomUUID()
+  await checked('live disposable account repeats unchanged-password login and recovers after one incorrect password',async()=>{
+   const sessionClient=createClient(connection.url,connection.publishableKey,options);clients.push(sessionClient)
+   for(let repeat=0;repeat<3;repeat++){
+    const signed=await sessionClient.auth.signInWithPassword({email:qa.email,password:qa.password});assert.equal(signed.error,null);assert.equal(signed.data.user.id,qa.id)
+    assert.equal((await sessionClient.auth.signOut()).error,null)
+   }
+   const wrong=await sessionClient.auth.signInWithPassword({email:qa.email,password:randomBytes(32).toString('base64url')});assert.equal(wrong.error?.status,400);assert.equal(wrong.data.session,null)
+   const recovered=await sessionClient.auth.signInWithPassword({email:qa.email,password:qa.password});assert.equal(recovered.error,null);assert.equal(recovered.data.user.id,qa.id)
+   assert.equal((await sessionClient.auth.getUser()).data.user.id,qa.id);assert.equal((await sessionClient.auth.signOut()).error,null)
+   assert.equal((await qa.call('/api/google/gmail/drafts')).status,401,'global logout revokes the earlier QA session')
+   const restored=await qa.client.auth.signInWithPassword({email:qa.email,password:qa.password});assert.equal(restored.error,null)
+   qa.headers.authorization=`Bearer ${restored.data.session.access_token}`
+  })
   await checked('live private mailbox tables and claim RPC deny authenticated client access',async()=>{
    assert.ok((await qa.client.from('mail_draft_records').select('*')).error)
    assert.ok((await qa.client.from('mail_send_operations').select('*')).error)
