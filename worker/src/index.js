@@ -1,3 +1,4 @@
+import { handleTaskMailPreferences } from './taskMailPreferences.js'
 import { upstreamFetch, upstreamJson, gmailUnreadResponse } from './upstream.js'
 import {handleDraftV2,handleDraftList} from './mailDrafts.js'
 import {resolveDraftIdentity,claimDraft,finishDraft,beginSend,finishSend,staleDraft} from './mailStore.js'
@@ -2198,6 +2199,7 @@ async function routeApi(request, env) {
   if (path === '/api/integrations/status' && request.method === 'GET') return handleStatus(request, env, config)
   if (path === '/api/google/config' && ['GET', 'PUT'].includes(request.method)) return handleGoogleConfig(request, env, config)
   if (path === '/api/google/auth-url' && request.method === 'GET') return handleGoogleAuthUrl(request, env, config)
+  if (path === '/api/profile/task-mail-fields' && ['GET','PUT'].includes(request.method)) return handleTaskMailPreferences(request,env,config,{requireUser,parseBody,apiJson})
   if (path === '/api/profile/signature' && ['GET', 'PUT'].includes(request.method)) return handleMailSignature(request, env, config)
   if (path === '/api/google/gmail/images' && request.method === 'GET') return handleGmailImages(request, env, config)
   if (path === '/api/google/gmail/inbox' && request.method === 'GET') return handleGmailInbox(request, env, config)

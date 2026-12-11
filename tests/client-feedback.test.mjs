@@ -4,6 +4,8 @@ import { createServer } from 'vite'
 import worker from '../worker/src/index.js'
 import { mailRecipients,recipientList } from '../shared/mailRecipients.js'
 import { zonedInstant } from '../shared/deadlines.js'
+import { handleTaskMailPreferences } from '../worker/src/taskMailPreferences.js'
+import { composeInternalTaskDigest } from '../worker/src/taskReminderDigest.js'
 import { runTaskDeliveries } from '../worker/src/taskDelivery.js'
 import { mailRewriteConfig,rewriteMail } from '../worker/src/mailRewrite.js'
 
@@ -22,6 +24,48 @@ test('save errors distinguish permissions, external assignments, validation and 
   assert.match(taskSaveErrorMessage({code:'23514',message:'secret constraint'}),/נתוני המשימה/)
   assert.match(taskSaveErrorMessage({message:'Failed to fetch'}),/חיבור/)
   assert.doesNotMatch(taskSaveErrorMessage({message:'private raw data'}),/private/)
+})
+
+test('internal reminder digest is opt-in, workspace-scoped, timezone-aware, and never includes private fields',()=>{
+  const member={id:'dev',orgId:'qa-org',active:true,external:false,digestOptIn:true}
+  const base={id:'due-a',orgId:'qa-org',assigneeId:'dev',canRead:true,remindersEnabled:true,title:'בדיקת <תג>',dueDate:'2026-12-12',dueTime:'13:15',projectId:'p1',projectName:'פרויקט & א',description:'private-note'}
+  const ctx={orgId:'qa-org',member,now:new Date('2026-12-11T22:15:00Z'),rows:[
+    base,base,{...base,id:'other-project',projectId:'p2',projectName:'פרויקט ב',title:'משימה נפרדת'},
+    {...base,id:'other',orgId:'not-qa-org',title:'other-org-data'},
+    {...base,id:'old-assignment',assigneeId:'former',title:'old-assignment'},
+    {...base,id:'private',canRead:false,title:'private-task'},
+    {...base,id:'disabled',remindersEnabled:false,title:'disabled-task'},
+    {...base,id:'done',status:'בוצע',title:'done-task'},
+    {...base,id:'future',dueDate:'2026-12-13',title:'future-task'}
+  ]}
+  const result=composeInternalTaskDigest(ctx)
+  assert.equal(result.key,'["qa-org","dev","2026-12-12"]')
+  assert.equal(result.count,2)
+  assert.match(result.html,/lang="he" dir="rtl"/)
+  assert.match(result.html,/&lt;תג&gt;/)
+  assert.match(result.html,/פרויקט &amp; א/)
+  assert.doesNotMatch(result.text,/private-note|other-org-data|old-assignment|private-task|disabled-task|done-task|future-task/)
+  assert.equal(composeInternalTaskDigest({...ctx,member:{...member,external:true}}),null)
+  assert.equal(composeInternalTaskDigest({...ctx,member:{...member,digestOptIn:false}}),null)
+  assert.equal(composeInternalTaskDigest({...ctx,rows:[{...base,dueDate:'2026-12-13'}]}),null)
+  const batch=composeInternalTaskDigest({...ctx,rows:Array.from({length:53},(_,i)=>({...base,id:'q'+i}))})
+  assert.equal(batch.count,50)
+  assert.equal(batch.omitted,3)
+})
+
+test('task email defaults are per account, validate keys, and distinguish no defaults from an empty selection',async()=>{
+  const kv=new Map()
+  const env={CONFIG:{async get(key){return kv.has(key)?JSON.parse(kv.get(key)):null},async put(key,value){kv.set(key,value)}}}
+  const run=(userId,body)=>handleTaskMailPreferences({method:body?'PUT':'GET'},env,{},{
+    requireUser:async()=>({id:userId}),parseBody:async()=>body,apiJson:(_request,result,status=200)=>({result,status})
+  })
+  assert.deepEqual((await run('qa-account-a')).result,{fieldIds:null})
+  assert.deepEqual((await run('qa-account-a',{fieldIds:['dueDate','title','title']})).result,{fieldIds:['dueDate','title']})
+  assert.deepEqual((await run('qa-account-b')).result,{fieldIds:null})
+  assert.equal((await run('qa-account-a',{fieldIds:['assignee']})).status,400)
+  assert.deepEqual((await run('qa-account-a')).result,{fieldIds:['dueDate','title']})
+  assert.deepEqual((await run('qa-account-a',{fieldIds:[]})).result,{fieldIds:[]})
+  assert.deepEqual((await run('qa-account-a')).result,{fieldIds:[]})
 })
 
 test('task mail defaults never include private descriptions and repeated insertion is idempotent',()=>{

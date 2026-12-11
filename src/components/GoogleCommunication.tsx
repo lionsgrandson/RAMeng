@@ -11,6 +11,7 @@ import RecipientChips from './RecipientChips'
 import { recipientList } from '../../shared/mailRecipients.js'
 import MailRewrite from './MailRewrite'
 import TaskMailFields from './TaskMailFields'
+import { missingTaskMailText } from '../lib/taskMailFields'
 import type { TaskMailField } from '../lib/taskMailFields'
 import { jerusalemInstant } from '../lib/taskTime'
 const RichTextEditor = recoverableLazy(() => import('./RichTextEditor'))
@@ -21,6 +22,7 @@ export function MailComposer({ to = '', cc = '', subject = '', initialBody = '',
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [sent, setSent] = useState(false)
   const [recipient, setRecipient] = useState(to); const [mailSubject, setMailSubject] = useState(subject)
   const [copy, setCopy] = useState(cc); const [blindCopy, setBlindCopy] = useState(''); const [showCopies, setShowCopies] = useState(!!cc)
+  const [taskMailDefaults,setTaskMailDefaults] = useState<string[]|null|undefined>(undefined)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [draftStatus, setDraftStatus] = useState(''); const [minimized, setMinimized] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -75,8 +77,11 @@ export function MailComposer({ to = '', cc = '', subject = '', initialBody = '',
       draftProject.current=projectContext || draft?.projectContext
       if (draft) { setRecipient(draft.to); setCopy(draft.cc || ''); setBlindCopy(draft.bcc || ''); setShowCopies(!!(draft.cc || draft.bcc)); setMailSubject(draft.subject); setHtml(draft.html); setText(draft.body); setAttachments(draft.attachments || []); draftId.current = draft.draftId || ''; setDraftStatus('טיוטה שמורה שוחזרה'); setSignatureLoaded(true); return }
       dirty.current=false;draftId.current='';setRecipient(to);setCopy(cc);setBlindCopy('');setMailSubject(subject);setAttachments([])
-      const signature = await integrationsApi.mailSignature()
-      if (active) { const escaped = initialBody.replace(/[&<>]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g, '<br>'); const suffix = signature.enabled && signature.html ? '<p>—</p>' + signature.html : ''; setHtml(`<p>${escaped}</p>` + suffix); setText(initialBody + (suffix ? '\n' + (new DOMParser().parseFromString(signature.html, 'text/html').body.textContent || '') : '')) }
+      const [signature, preferences] = await Promise.all([integrationsApi.mailSignature(), taskFields ? integrationsApi.taskMailPreferences().catch(() => ({fieldIds:null})) : Promise.resolve({fieldIds:null})])
+      if (active) setTaskMailDefaults(preferences.fieldIds)
+      const selected = new Set(preferences.fieldIds || [])
+      const startingBody = !threadId && !initialBody && taskFields ? missingTaskMailText(taskFields.filter(field=>selected.has(field.id)), '') : initialBody
+      if (active) { const escaped = startingBody.replace(/[&<>]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g, '<br>'); const suffix = signature.enabled && signature.html ? '<p>—</p>' + signature.html : ''; setHtml(`<p>${escaped}</p>` + suffix); setText(startingBody + (suffix ? '\n' + (new DOMParser().parseFromString(signature.html, 'text/html').body.textContent || '') : '')) }
       if (active) setSignatureLoaded(true)
     }).catch(() => { if (active) setError('לא ניתן לטעון טיוטה או חתימה. נסו לפתוח שוב לפני תחילת הכתיבה.') })
     return () => { active = false; mounted.current = false; void persist(true) }
@@ -130,7 +135,7 @@ export function MailComposer({ to = '', cc = '', subject = '', initialBody = '',
     <button type="button" className="secondary" aria-expanded={showCopies} onClick={() => setShowCopies(value => !value)}>עותק / עותק מוסתר</button>
     {showCopies && <><RecipientChips label="עותק (CC)" name="cc" value={copy} disabled={!signatureLoaded || busy} contacts={contacts} excluded={[...recipientList(recipient), ...recipientList(blindCopy)]} onChange={value => { markDirty(); setCopy(value) }} /><RecipientChips label="עותק מוסתר (BCC)" name="bcc" value={blindCopy} disabled={!signatureLoaded || busy} contacts={contacts} excluded={[...recipientList(recipient), ...recipientList(copy)]} onChange={value => { markDirty(); setBlindCopy(value) }} /></>}
     <label className="inline-control-label"><span>נושא</span><input name="subject" required disabled={!signatureLoaded || busy} value={mailSubject} onChange={(event) => { markDirty(); setMailSubject(event.target.value) }} /></label>
-    {taskFields && <TaskMailFields fields={taskFields} text={text} disabled={busy||!signatureLoaded||draftConflict||sendUncertain} selectDefaults={!threadId} onInsert={value=>{const escaped=value.replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g,'<br>');markDirty();setHtml(current=>current+'<p>'+escaped+'</p>');setText(current=>current+(current?'\n\n':'')+value)}} />}<div className="mail-body-label"><strong>תוכן ההודעה</strong><Suspense fallback={<p>טוען עורך...</p>}><RichTextEditor label="תוכן ההודעה" value={html} disabled={busy || !signatureLoaded} onChange={(html, text) => { markDirty(); setHtml(html); setText(text) }} /></Suspense></div>
+    {taskFields && signatureLoaded && <TaskMailFields fields={taskFields} initialSelection={taskMailDefaults} text={text} disabled={busy||!signatureLoaded||draftConflict||sendUncertain} selectDefaults={!threadId} onInsert={value=>{const escaped=value.replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g,'<br>');markDirty();setHtml(current=>current+'<p>'+escaped+'</p>');setText(current=>current+(current?'\n\n':'')+value)}} />}<div className="mail-body-label"><strong>תוכן ההודעה</strong><Suspense fallback={<p>טוען עורך...</p>}><RichTextEditor label="תוכן ההודעה" value={html} disabled={busy || !signatureLoaded} onChange={(html, text) => { markDirty(); setHtml(html); setText(text) }} /></Suspense></div>
     <MailRewrite text={text} disabled={busy || !signatureLoaded} onApply={value => { markDirty(); setText(value); setHtml('<p>' + value.replace(/[&<>]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]!)).replace(/\n/g, '<br>') + '</p>') }} />
     <div className="attachment-controls"><label className="secondary file-label"><Paperclip /> צירוף קבצים<input aria-label="צירוף קבצים למייל" type="file" multiple disabled={busy} onChange={(event) => { const selected = Array.from(event.target.files || []); event.target.value = ''; void add(() => Promise.all(selected.map((file) => fileAttachment(file, file.name)))) }} /></label>
     {files.length > 0 && <label className="inline-control-label"><span>קובץ מהמערכת</span><select disabled={busy} defaultValue="" onChange={(event) => { const file = files.find((item) => item.id === event.target.value); event.target.value = ''; if (file) void add(async () => [await storedAttachment(file)]) }}><option value="">בחירת קובץ לצירוף</option>{files.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}</select></label>}<small>עד 10 קבצים, 18 MB בסך הכול</small></div>

@@ -15,3 +15,7 @@
 2. Deploy the Worker with `TASK_DEADLINE_IN_APP=true` and confirm the recurring job is running on the production deployment. If the flag is absent, no task deadline notifications are generated.
 3. Verify with an isolated QA task and an internal test member. Keep organization enrollment off until the reviewer deliberately enables it. Reverting or disabling the Worker flag stops scheduled notifications without removing existing records.
 4. Test email and digest delivery as a separate gated release. Keep private external assignment off by default and confirm physical iPhone behavior separately from WebKit emulation.
+
+## Email digest preparation (not delivered)
+
+The internal digest formatter is tested separately from the scheduler. It composes a Hebrew RTL/plain-text preview grouped by project, using only readable, open tasks assigned to the opted-in internal member. It does not read Gmail, create an outbox entry, grant access, or send a message. Production delivery still needs explicit preference persistence, a dedicated deduplicated outbox, recipient and task revalidation at delivery, and controlled delivery QA. External reminder email must remain off without an explicit task-specific opt-in.
