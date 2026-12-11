@@ -30,6 +30,20 @@ export async function liveFeatureBrowser({origin,qa,orgId,checked}){
    let task=(await load()).tasks.find(task=>task.title==='QA live UI task');assert.equal(task.colorTag,'color:#246ace');assert.equal(task.assigneeId,staff.id);assert.equal(task.dueAt,'2026-12-10T13:30:00.000Z')
    await page.getByLabel('שעת יעד עבור QA live UI task',{exact:true}).fill('16:45');await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor();task=(await load()).tasks.find(task=>task.title==='QA live UI task');assert.equal(task.dueAt,'2026-12-10T14:45:00.000Z')
   })
+  await checked('deployed browser recovers an inline title after immediate reload and persists it on the server',async()=>{
+   const task=(await load()).tasks.find(item=>item.title==='QA live UI task');assert.ok(task)
+   const field=page.locator('tr[data-task-id="'+task.id+'"] .task-title-input')
+   const title='QA live rapid reload title'
+   await field.fill(title)
+   await page.reload();await page.locator('.topbar').waitFor()
+   await field.waitFor();assert.equal(await field.inputValue(),title)
+   const until=Date.now()+15000;let serverTask
+   while(Date.now()<until){
+    serverTask=(await load()).tasks.find(item=>item.id===task.id);if(serverTask?.title===title)break
+    await new Promise(resolve=>setTimeout(resolve,300))
+   }
+   assert.equal(serverTask?.title,title);assert.equal(serverTask?.dueAt,task.dueAt)
+  })
   await checked('deployed browser restores and discards its local draft without sending mail',async()=>{
    const key='compose:qa-ui-local',response=await qa.call('/api/google/gmail/draft-v2','PUT',{key,revision:0,ownerId:qa.id,requestKey:crypto.randomUUID(),to:'qa@example.invalid',subject:'QA UI unsent draft',body:'Harmless unsent QA text',html:'<p>Harmless unsent QA text</p>',attachments:[]});assert.equal(response.status,200)
    await page.goto(origin+'/#app?page=inbox');await page.getByRole('button',{name:'טיוטות',exact:true}).click();await page.locator('.draft-row .mailbox-row').filter({hasText:'QA UI unsent draft'}).click();await page.locator('.tiptap[contenteditable=true]').waitFor();assert.equal(await page.getByLabel('נושא',{exact:true}).inputValue(),'QA UI unsent draft')
