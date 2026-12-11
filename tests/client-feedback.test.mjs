@@ -19,7 +19,7 @@ test('task mail defaults never include private descriptions and repeated inserti
   const workspace={projects:[{id:'p',name:'Project'}],team:[],contacts:[],categories:[]}
   const task={title:'Task',projectId:'p',description:'PRIVATE SECRET',externalDescription:'Approved description',dueDate:'2026-12-15',status:'Open',priority:'Normal',createdAt:'2026-12-11'}
   const fields=taskMailFields(task,workspace);const text=defaultTaskMailText(fields)
-  assert.match(text,/Approved description/);assert.match(text,/Project/);assert.doesNotMatch(JSON.stringify(fields),/PRIVATE SECRET/);assert.doesNotMatch(text,/Open/)
+  assert.doesNotMatch(text,/Approved description|Project/);assert.match(text,/Task/);assert.match(text,/2026-12-15/);assert.equal(missingTaskMailText(fields.filter(field=>field.id==='description'),text),'תיאור לשיתוף: Approved description');assert.doesNotMatch(JSON.stringify(fields),/PRIVATE SECRET/);assert.doesNotMatch(text,/Open/)
   assert.equal(missingTaskMailText(fields.filter(field=>field.selectedByDefault),text),'')
   assert.equal(missingTaskMailText(fields.filter(field=>field.id==='status'),text),'סטטוס: Open')
   assert.equal(taskMailFields({...task,projectId:undefined},workspace).some(field=>field.id==='project'),false)

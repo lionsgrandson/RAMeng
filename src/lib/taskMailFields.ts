@@ -7,8 +7,8 @@ export function taskMailFields(task: Task, workspace: Workspace): TaskMailField[
   const project = workspace.projects.find(project => project.id === task.projectId)
   const fields: TaskMailField[] = [
     {id:'title', label:'שם המשימה', value:task.title, selectedByDefault:true},
-    {id:'project', label:'שם הפרויקט', value:project?.name || '', selectedByDefault:true},
-    {id:'description', label:'תיאור לשיתוף', value:task.externalDescription || '', selectedByDefault:true},
+    {id:'project', label:'שם הפרויקט', value:project?.name || ''},
+    {id:'description', label:'תיאור לשיתוף', value:task.externalDescription || ''},
     {id:'dueDate', label:'תאריך יעד', value:task.dueDate || '', selectedByDefault:true},
     {id:'dueTime', label:'שעת יעד', value:task.dueTime || '', selectedByDefault:true},
     {id:'status', label:'סטטוס', value:task.status},
