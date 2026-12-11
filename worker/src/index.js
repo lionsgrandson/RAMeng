@@ -2307,6 +2307,12 @@ export default {
         if (jobs.tasks) {
           try { if (cleanString(env.SUPABASE_SECRET_KEY)) { const admin=supabaseAdmin(env,config); await runTaskDeliveries(admin,taskDeliveryDependencies(env,config,admin)) } }
           catch { console.error('Explicit task delivery queue temporarily unavailable') }
+          try {
+            if (cleanString(env.SUPABASE_SECRET_KEY) && cleanString(env.TASK_DEADLINE_IN_APP) === 'true') {
+              const delivery = await supabaseAdmin(env,config).rpc('deliver_task_deadline_reminders')
+              if (delivery.error) throw Error('Deadline reminder database call failed')
+            }
+          } catch { console.error('Deadline reminder notifications temporarily unavailable') }
           try { await deliverBackgroundTaskNotifications(env, config) }
           catch { console.error('Task outbox temporarily unavailable') }
         }

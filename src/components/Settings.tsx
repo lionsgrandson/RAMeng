@@ -1,3 +1,4 @@
+import { WorkspaceDeadlineReminderSettings } from './DeadlineReminders'
 import { recoverableLazy } from '../lib/assetRecovery'
 import PasswordInput from './PasswordInput'
 import { errorReportingOrganization } from '../lib/errorReporting'
@@ -129,6 +130,7 @@ function OrganizationSettings({ workspace, setWorkspace, canEdit }: { workspace:
   return <section className="card settings-card">
     <div className="card-head"><h2>חברה</h2><Chip tone="brand">ראם הנדסה</Chip></div>
     <div className="settings-form">
+      <WorkspaceDeadlineReminderSettings value={settings.deadlineReminders} disabled={!canEdit} onChange={deadlineReminders => setWorkspace(current => ({...current, settings: {...current.settings, deadlineReminders}}))} />
       <Field label="שם החברה"><input disabled={!canEdit} value={settings.organizationName} onChange={(e) => patch('organizationName', e.target.value)} /></Field>
       <Field label="שם קצר"><input disabled={!canEdit} value={settings.organizationShortName} onChange={(e) => patch('organizationShortName', e.target.value)} /></Field>
       <Field label="אזור זמן לתאריכי יעד ושליחה"><select disabled={!canEdit} value={settings.timeZone || 'Asia/Jerusalem'} onChange={event=>patch('timeZone',event.target.value)}>{[...new Set(['Asia/Jerusalem','UTC',settings.timeZone || '',...Intl.supportedValuesOf('timeZone')])].filter(Boolean).map(zone=><option key={zone} value={zone}>{zone}</option>)}</select></Field>

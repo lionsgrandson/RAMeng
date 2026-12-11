@@ -3,13 +3,17 @@ import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {createServer} from 'vite'
-const {chromium}=createRequire(join(resolve(process.env.RAMENG_TEST_BROWSER_RUNTIME || 'artifacts/qa-runtime'),'package.json'))('playwright')
-const base='http://127.0.0.1:4188',results=[]
-const server=await createServer({configFile:'tests/qa.config.mjs',server:{host:'127.0.0.1',port:4188,strictPort:true}});await server.listen()
-const browser=await chromium.launch({headless:true,...(process.env.RAMENG_TEST_CHROMIUM?{executablePath:process.env.RAMENG_TEST_CHROMIUM}:{})})
+const {chromium,webkit,devices}=createRequire(join(resolve(process.env.RAMENG_TEST_BROWSER_RUNTIME || 'artifacts/qa-runtime'),'package.json'))('playwright')
+const port=Number(process.env.RAMENG_TEST_BROWSER_PORT || 4188)
+const base='http://127.0.0.1:'+port,results=[]
+const server=await createServer({configFile:'tests/qa.config.mjs',server:{host:'127.0.0.1',port,strictPort:true}});await server.listen()
+const iphone=process.env.RAMENG_TEST_IPHONE==='1'
+const browser=await (iphone?webkit:chromium).launch({headless:true,...(process.env.RAMENG_TEST_CHROMIUM?{executablePath:process.env.RAMENG_TEST_CHROMIUM}:{})})
 const draft={key:'compose:full-audit:new',to:'qa@example.test',subject:'טיוטת בדיקה',body:'תוכן מקורי',html:'<p>תוכן מקורי</p>',attachments:[],draftId:'qa-draft',synced:true,revision:0}
 async function scenario(name,run,{width=1440,drafts=false,query='',pages}={}){
- const context=await browser.newContext({viewport:{width,height:900}});const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(60000)
+ if (iphone && name.endsWith('at 1440px')) return
+ if (iphone) name=name.replace('at 390px','on iPhone 13 WebKit')
+ const context=await browser.newContext(iphone?devices['iPhone 13']:{viewport:{width,height:900}});const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(60000)
  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
  if(drafts)await context.addInitScript(draft=>{if(!localStorage.getItem('qa-audit-seeded')){localStorage.setItem('qa-draft:'+draft.key,JSON.stringify(draft));localStorage.setItem('qa-audit-seeded','1')}},draft)
  if(pages)await context.addInitScript(pages=>localStorage.setItem('qa-draft-pages',JSON.stringify(pages)),pages)
@@ -20,6 +24,30 @@ const saved=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-d
 async function save(page){await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor()}
 try{
  await mkdir('artifacts/audit',{recursive:true})
+ await scenario('task create, read, edit reminder, reload, and delete persist',async page=>{
+  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click()
+  const form=page.getByRole('dialog',{name:'משימה חדשה',exact:true})
+  await form.getByLabel('שם המשימה',{exact:true}).fill('QA reminder CRUD')
+  await form.locator('[name=dueDate]').fill('2027-01-04')
+  await form.getByRole('button',{name:'יצירת משימה',exact:true}).click()
+  await form.waitFor({state:'hidden'});await save(page)
+  let row=page.locator('.task-table tbody tr').filter({has:page.locator('input[value="QA reminder CRUD"]')})
+  await row.getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
+  let details=page.getByRole('dialog',{name:'QA reminder CRUD',exact:true})
+  await details.locator('summary').filter({hasText:'תזכורות מועד'}).click()
+  await details.getByLabel('הגדרות תזכורת').selectOption('custom')
+  await details.getByLabel('תזכורת בתאריך ושעה').fill('2027-01-03T11:30')
+  await page.keyboard.press('Escape')
+  if(await details.isVisible())await details.getByRole('button',{name:'סגירה',exact:true}).click()
+  await save(page);await page.reload();await page.locator('.topbar').waitFor()
+  assert.equal((await saved(page)).tasks.find(t=>t.title==='QA reminder CRUD').deadlineReminders.customAt,'2027-01-03T11:30')
+  row=page.locator('.task-table tbody tr').filter({has:page.locator('input[value="QA reminder CRUD"]')})
+  await row.getByRole('button',{name:'מחיקה',exact:true}).click()
+  await page.getByRole('dialog',{name:'אישור מחיקה'}).locator('button.primary.danger').click()
+  await save(page);await page.reload();await page.locator('.topbar').waitFor()
+  assert.equal((await saved(page)).tasks.some(t=>t.title==='QA reminder CRUD'),false)
+ })
+
  await scenario('inline internal staff persists after parent cancellation and user-management refresh without creating access',async page=>{
   await page.getByRole('button',{name:'משימה חדשה',exact:true}).click()
   let form=page.getByRole('dialog',{name:'משימה חדשה',exact:true})
