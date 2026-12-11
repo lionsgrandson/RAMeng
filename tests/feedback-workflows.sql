@@ -52,4 +52,19 @@ update public.task_deliveries set access_revoked_at=now() where org_id='60000000
 do $$begin
  begin perform public.respond_task_access(repeat('a',64),'71000000-0000-0000-0000-000000000002','Must fail',null);raise exception 'accepted revoked grant';exception when insufficient_privilege then null;end;
 end$$;
+-- Historical projectless external account assignments predate the UPDATE trigger.
+insert into public.memberships(org_id,user_id,role) values('60000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000003','external');
+insert into public.workspace_state(org_id,data) values('60000000-0000-0000-0000-000000000002','{"projects":[],"contacts":[{"id":"c","name":"Architect","email":"architect@example.test"}],"tasks":[{"id":"legacy","title":"Legacy","status":"בטיפול","assigneeId":"50000000-0000-0000-0000-000000000003"},{"id":"other","title":"Other","status":"בטיפול"}],"taskStatuses":["בטיפול","בוצע"],"categories":[],"meetingSummaries":[]}');
+update public.workspace_state set data=jsonb_set(data,'{tasks,1,title}','"Changed"') where org_id='60000000-0000-0000-0000-000000000002';
+select pg_temp.feedback_assert((select data#>>'{tasks,1,title}'='Changed' from public.workspace_state where org_id='60000000-0000-0000-0000-000000000002'),'historical projectless account does not block unrelated save');
+do $$begin
+ begin
+  update public.workspace_state set data=jsonb_set(data,'{tasks,1,assigneeId}','"50000000-0000-0000-0000-000000000003"') where org_id='60000000-0000-0000-0000-000000000002';
+  raise exception 'unexpected assignment accepted';
+ exception when raise_exception then
+  if sqlerrm <> 'External assignee requires project access' then raise; end if;
+ end;
+end$$;
+update public.workspace_state set data=jsonb_set(data,'{tasks,1,externalContactId}','"c"') where org_id='60000000-0000-0000-0000-000000000002';
+select pg_temp.feedback_assert((select data#>>'{tasks,1,externalContactId}'='c' from public.workspace_state where org_id='60000000-0000-0000-0000-000000000002'),'projectless contact assignment needs no project access');
 rollback;

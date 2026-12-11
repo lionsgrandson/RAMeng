@@ -40,6 +40,7 @@ function translatedBackendError(error: unknown, fallback: string) {
   if (normalized.includes('password should be at least')) return new Error('הסיסמה קצרה מדי.')
   if (normalized.includes('rate limit')) return new Error('בוצעו יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.')
   if (normalized.includes('only the developer can grant')) return new Error('רק המפתח יכול להעניק הרשאות Google, ייבוא והגדרות חדשות.')
+  if (normalized.includes('external assignee requires project access')) return new Error('אחראי חיצוני עם חשבון מערכת דורש הרשאה לפרויקט. אפשר להקצות איש קשר חיצוני ללא הענקת גישה לפרויקט.')
   if (normalized.includes('task access denied') || normalized.includes('only an administrator')) return new Error('אין הרשאה לבצע את הפעולה. ייתכן שהגישה בוטלה.')
   if (normalized.includes('task_status_conflict')) return new Error('סטטוס המשימה עודכן בינתיים. רעננו ובחרו שוב.')
   if (normalized.includes('row-level security') || normalized.includes('permission denied')) return new Error('אין הרשאה לבצע את הפעולה.')

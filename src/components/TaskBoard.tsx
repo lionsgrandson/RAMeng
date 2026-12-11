@@ -174,10 +174,13 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
     return result
   }, [groupBy, filteredTasks, search, statusFilter, workspace.projects, workspace.team])
 
+  const focusedTask = workspace.tasks.find(task => task.id === focusTaskId)
+  const focusedTaskAvailable = Boolean(focusedTask)
   useEffect(() => {
-    if (!focusTaskId) return
-    const target = workspace.tasks.find((task) => task.id === focusTaskId)
-    if (!target) return
+    if (!focusTaskId || !focusedTask) return
+    const target = focusedTask
+    setDetailsTab('details')
+    setDetailsId(target.id)
     setColumnFilters({})
     setSearch('')
     setStatusFilter('הכל')
@@ -196,7 +199,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
       document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(focusTaskId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
     }, 60)
     return () => window.clearTimeout(timer)
-  }, [focusTaskId, workspace.tasks])
+  }, [focusTaskId, focusedTaskAvailable])
 
   const updateTask = (id: string, patch: Partial<Task>) => setWorkspace((current) => ({
     ...current,
@@ -424,6 +427,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
             </td>)}
 
           </tr></Fragment>)}
+          {focusTaskId && !focusedTaskAvailable && <tr><td colSpan={Math.max(1, visibleColumns.length)} role="status">המשימה אינה זמינה או שאין הרשאה לצפות בה.</td></tr>}
           {!rows.length && <tr><td colSpan={Math.max(1, visibleColumns.length)}><div className="table-empty">{view === 'archive' ? 'אין משימות שהושלמו.' : 'אין משימות פעילות שמתאימות לסינון.'}</div></td></tr>}
         </tbody>
       </table>

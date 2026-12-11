@@ -492,10 +492,11 @@ async function handleGoogleAuthUrl(request, env, config) {
   if (!config.googleClientId || !config.googleClientSecret) throw Object.assign(new Error('החיבור ל-Google עדיין לא זמין.'), { status: 503 })
   const driveRead = new URL(request.url).searchParams.get('driveRead') === 'true'
   const state = crypto.randomUUID()
-  await env.CONFIG.put(`${OAUTH_STATE_PREFIX}${state}`, JSON.stringify({ userId: user.id, email: user.email || '', createdAt: Date.now() }), { expirationTtl: 600 })
+  const callback = redirectUri(request)
+  await env.CONFIG.put(`${OAUTH_STATE_PREFIX}${state}`, JSON.stringify({ userId: user.id, email: user.email || '', redirectUri: callback, createdAt: Date.now() }), { expirationTtl: 600 })
   const params = new URLSearchParams({
     client_id: config.googleClientId,
-    redirect_uri: redirectUri(request),
+    redirect_uri: callback,
     response_type: 'code',
     access_type: 'offline',
     prompt: 'consent',
@@ -522,7 +523,7 @@ async function handleGoogleCallback(request, env, config) {
   if (!code || !state) return new Response('החיבור ל-Google נכשל. נסו שוב.', { status: 400 })
   const stateKey = `${OAUTH_STATE_PREFIX}${state}`
   const stateData = await env.CONFIG.get(stateKey, 'json')
-  if (!stateData?.userId) return new Response('בקשת החיבור פגה או אינה תקפה.', { status: 400 })
+  if (!stateData?.userId || (stateData.redirectUri && stateData.redirectUri !== redirectUri(request))) return new Response('בקשת החיבור פגה או אינה תקפה. התחילו את החיבור מחדש באותה סביבה.', { status: 400 })
   await env.CONFIG.delete(stateKey)
 
   const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
