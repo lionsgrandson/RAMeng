@@ -1,3 +1,4 @@
+import { taskSaveErrorMessage } from './lib/taskSaveError'
 import {useUnreadMail} from './lib/useUnreadMail'
 import BusinessSelect, { BusinessOptionsProvider } from './components/BusinessSelect'
 import { flushPendingReports, reportClientError, setErrorReportingContext } from './lib/errorReporting'
@@ -195,6 +196,7 @@ export default function App() {
   const [createIntent, setCreateIntent] = useState<Page | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [saveErrorMessage, setSaveErrorMessage] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle')
   const [saveAttempt, setSaveAttempt] = useState(0)
   const displayPreferences = useDisplayPreferences(user?.id)
@@ -429,6 +431,7 @@ export default function App() {
         } catch (error) {
           pendingSaveSnapshotRef.current = ''
           void reportClientError('workspace-save', error)
+          setSaveErrorMessage(taskSaveErrorMessage(error))
           setSaveState(error instanceof Error && error.name === 'WorkspaceConflictError' ? 'conflict' : 'error')
         }
       })
@@ -465,7 +468,8 @@ export default function App() {
         if (revision === localRevisionRef.current) { dirtyRef.current = false; setSaveState('saved') }
       } catch (error) {
         void reportClientError('workspace-save', error)
-        setSaveState(error instanceof Error && error.name === 'WorkspaceConflictError' ? 'conflict' : 'error')
+        setSaveErrorMessage(taskSaveErrorMessage(error))
+          setSaveState(error instanceof Error && error.name === 'WorkspaceConflictError' ? 'conflict' : 'error')
         throw error
       } finally { pendingSaveSnapshotRef.current = '' }
     })
@@ -491,7 +495,7 @@ export default function App() {
   }
 
   const saveNotice = (saveState === 'error' || saveState === 'conflict') && <div className="error-banner save-recovery" role="alert">
-    <span>{saveState === 'conflict' ? 'משתמש אחר עדכן את הנתונים. השינויים שלכם טרם נשמרו.' : 'השינויים טרם נשמרו. בדקו את החיבור ונסו שוב.'}</span>
+    <span>{saveState === 'conflict' ? 'משתמש אחר עדכן את הנתונים. השינויים שלכם טרם נשמרו.' : (saveErrorMessage || 'השינויים טרם נשמרו. בדקו את החיבור ונסו שוב.')}</span>
     {saveState === 'error' ? <button type="button" className="secondary" onClick={() => { setPermissionNotice(''); setSaveAttempt((value) => value + 1) }}>ניסיון שמירה נוסף</button> : <button type="button" className="secondary" onClick={() => {
       if (window.confirm('רענון יטען את הגרסה העדכנית ויבטל את השינויים שלכם שלא נשמרו. להמשיך?')) { dirtyRef.current = false; window.location.reload() }
     }}>טעינת הגרסה העדכנית</button>}

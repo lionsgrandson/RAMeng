@@ -10,10 +10,19 @@ import { mailRewriteConfig,rewriteMail } from '../worker/src/mailRewrite.js'
 const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[],entries:[]},cacheDir:'node_modules/.vite-feedback',server:{middlewareMode:true,hmr:false},appType:'custom'})
 after(()=>server.close())
 const {cloneWorkspace}=await server.ssrLoadModule('/src/seed.ts')
+const {taskSaveErrorMessage}=await server.ssrLoadModule('/src/lib/taskSaveError.ts')
 const {taskMailFields,defaultTaskMailText,missingTaskMailText}=await server.ssrLoadModule('/src/lib/taskMailFields.ts')
 const {addProfession,importProfessions,clientProfessions}=await server.ssrLoadModule('/src/lib/professions.ts')
 const {taskDeadlineFields,isTaskOverdue}=await server.ssrLoadModule('/src/lib/taskTime.ts')
 const {planProjectContactImport}=await server.ssrLoadModule('/src/lib/imports.ts')
+
+test('save errors distinguish permissions, external assignments, validation and network failures without exposing raw messages',()=>{
+  assert.match(taskSaveErrorMessage({code:'P0001',message:'External assignee requires project access'}),/אחראי חיצוני/)
+  assert.match(taskSaveErrorMessage({diagnostic:{code:'42501'},message:'private raw data'}),/הרשאה/)
+  assert.match(taskSaveErrorMessage({code:'23514',message:'secret constraint'}),/נתוני המשימה/)
+  assert.match(taskSaveErrorMessage({message:'Failed to fetch'}),/חיבור/)
+  assert.doesNotMatch(taskSaveErrorMessage({message:'private raw data'}),/private/)
+})
 
 test('task mail defaults never include private descriptions and repeated insertion is idempotent',()=>{
   const workspace={projects:[{id:'p',name:'Project'}],team:[],contacts:[],categories:[]}

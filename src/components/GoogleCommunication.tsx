@@ -15,7 +15,7 @@ import type { TaskMailField } from '../lib/taskMailFields'
 import { jerusalemInstant } from '../lib/taskTime'
 const RichTextEditor = recoverableLazy(() => import('./RichTextEditor'))
 
-export function MailComposer({ to = '', cc = '', subject = '', initialBody = '', threadId, files = [], onSent, draftContext, projectContext, contacts = [], onBusyChange, resumeDraftKey, existingDraftId, onDiscard, taskFields }: {taskFields?:TaskMailField[];resumeDraftKey?:string;existingDraftId?:string;onDiscard?:()=>void; initialBody?: string; cc?: string; onBusyChange?: (busy: boolean) => void; projectContext?: MailProjectContext; contacts?: Contact[]; draftContext?: string; to?: string; subject?: string; threadId?: string; files?: FileRecord[]; onSent?: (result: MailSendResult, to: string) => Promise<void> | void }) {
+export function MailComposer({ to = '', cc = '', subject = '', initialBody = '', threadId, files = [], onSent, draftContext, projectContext, contacts = [], onBusyChange, resumeDraftKey, existingDraftId, onDiscard, taskFields, onBeforeSend }: {onBeforeSend?:()=>Promise<void>;taskFields?:TaskMailField[];resumeDraftKey?:string;existingDraftId?:string;onDiscard?:()=>void; initialBody?: string; cc?: string; onBusyChange?: (busy: boolean) => void; projectContext?: MailProjectContext; contacts?: Contact[]; draftContext?: string; to?: string; subject?: string; threadId?: string; files?: FileRecord[]; onSent?: (result: MailSendResult, to: string) => Promise<void> | void }) {
   const [html, setHtml] = useState('<p></p>'); const [text, setText] = useState(''); const [signatureLoaded, setSignatureLoaded] = useState(false)
   const [attachments, setAttachments] = useState<MailAttachment[]>([])
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [sent, setSent] = useState(false)
@@ -109,6 +109,8 @@ export function MailComposer({ to = '', cc = '', subject = '', initialBody = '',
       const saved = await saving; await queue.current
       if(!saved)throw Error('הטיוטה טרם נשמרה בבטחה. לא בוצעה שליחה; נסו שוב לאחר חזרת השמירה.')
       if(conflicted.current)throw Error('הטיוטה השתנתה בכרטיסייה אחרת. יש לפתוח אותה מחדש.')
+      await onBeforeSend?.()
+      if(conflicted.current || !mounted.current)throw Error('הטיוטה השתנתה או נסגרה. לא בוצעה שליחה.')
       const result = await integrationsApi.sendMail({requestKey:requestKey.current,draftRevision:revision.current, to: recipient, cc: copy, bcc: blindCopy, subject: String(data.get('subject') || ''), body: text || (html.includes('<img') ? 'תמונה' : ''), html, threadId:draftThread.current, attachments, draftKey: context, draftId: draftId.current, ownerId: ownerId.current, ...draftProject.current })
       // Sending succeeded even if refreshing the view fails. Never offer a resend for a refresh failure.
       dirty.current = false; draftId.current = ''; setDraftStatus(''); form.reset(); setAttachments([]); setHtml('<p></p>'); setText(''); setSent(true)
