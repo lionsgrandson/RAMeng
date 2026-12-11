@@ -1,3 +1,4 @@
+import { confirmTitleEdits, readTitleEdits, recordTitleEdits, storeTitleEdits, type TitleEdit } from './lib/taskTitleRecovery'
 import { taskSaveErrorMessage } from './lib/taskSaveError'
 import {useUnreadMail} from './lib/useUnreadMail'
 import BusinessSelect, { BusinessOptionsProvider } from './components/BusinessSelect'
@@ -198,6 +199,10 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [saveErrorMessage, setSaveErrorMessage] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle')
+  const [titleConflicts, setTitleConflicts] = useState<TitleEdit[]>([])
+  const loadedTitleScopeRef = useRef('')
+  const recoveredTitleScopeRef = useRef('')
+  const titleScope = orgId && user?.id ? 'rameng-title-edit-v1:' + JSON.stringify([user.id, orgId]) : ''
   const [saveAttempt, setSaveAttempt] = useState(0)
   const displayPreferences = useDisplayPreferences(user?.id)
   const immediateSaveRef = useRef(false)
@@ -294,11 +299,15 @@ export default function App() {
   }, [workspace.settings.brandColor])
 
   useEffect(() => {
+    loadedTitleScopeRef.current = ''
+    recoveredTitleScopeRef.current = ''
+    setTitleConflicts([])
     if (!user) { setLoaded(false); setRole(''); setCustomPermissions(null); return }
     let active = true
     setLoadError('')
     void loadOrganizationWorkspace(user.id).then((result) => {
       if (!active) return
+      loadedTitleScopeRef.current = 'rameng-title-edit-v1:' + JSON.stringify([user.id, result.orgId])
       setOrgId(result.orgId)
       setRole(result.role)
       setCustomPermissions(result.permissions)
@@ -378,11 +387,48 @@ export default function App() {
       if (['projects', 'contacts', 'tasks', 'reports', 'files', 'events', 'quotes', 'clientNotes'].some((key) => (next[key as keyof Workspace] as unknown[]).length < (current[key as keyof Workspace] as unknown[]).length)) immediateSaveRef.current = true
       localRevisionRef.current += 1
       dirtyRef.current = true
+      if (titleScope && loadedTitleScopeRef.current === titleScope && permissions.tasks.edit && current.tasks !== next.tasks) {
+        const previous = new Map(current.tasks.map(task => [task.id, task.title]))
+        if (next.tasks.some(task => previous.has(task.id) && previous.get(task.id) !== task.title)) {
+          const saved = lastSavedSnapshotRef.current ? JSON.parse(lastSavedSnapshotRef.current) as Workspace : null
+          const pending = pendingSaveSnapshotRef.current ? JSON.parse(pendingSaveSnapshotRef.current) as Workspace : null
+          if (saved) recordTitleEdits(titleScope, current.tasks, next.tasks, saved.tasks, pending?.tasks || [])
+        }
+      }
       const updated = appendAutomaticAudit(current, next, user?.email || 'משתמש')
       editingWorkspaceRef.current = updated
       setWorkspace(updated)
     }
   }
+
+  useEffect(() => {
+    if (!loaded || !developerResolved || !titleScope || loadedTitleScopeRef.current !== titleScope ||
+        recoveredTitleScopeRef.current === titleScope) return
+    recoveredTitleScopeRef.current = titleScope
+    if (!permissions.tasks.edit) { storeTitleEdits(titleScope, []); return }
+    const titles = new Map(editingWorkspaceRef.current.tasks.map(task => [task.id, task.title]))
+    const apply = new Map<string, string>()
+    const conflicts: TitleEdit[] = []
+    const edits = readTitleEdits(titleScope).filter(edit => {
+      const actual = titles.get(edit.id)
+      if (actual === undefined || actual === edit.next) return false
+      if (actual === edit.base || actual === edit.inFlight) apply.set(edit.id, edit.next)
+      else conflicts.push(edit)
+      return true
+    })
+    storeTitleEdits(titleScope, edits)
+    if (conflicts.length) setTitleConflicts(conflicts)
+    if (apply.size) {
+      immediateSaveRef.current = true
+      try {
+        editableSetWorkspace(value => ({ ...value, tasks: value.tasks.map(task =>
+          apply.has(task.id) ? { ...task, title: apply.get(task.id)! } : task) }))
+      } catch {
+        storeTitleEdits(titleScope, edits)
+        setTitleConflicts(edits)
+      }
+    }
+  }, [loaded, developerResolved, titleScope, permissions.tasks.edit])
 
   useEffect(() => {
     if (loaded && developerResolved && permissions.contacts.edit) editableSetWorkspace(current => normalizeWorkspaceCategories(current))
@@ -406,8 +452,8 @@ export default function App() {
 
   useEffect(() => {
     if (!loaded || !user || !canEdit || !dirtyRef.current) return
-    setSaveState('idle')
-    const snapshot = workspace
+    setSaveState('saving')
+    const snapshot = editingWorkspaceRef.current
     const revision = localRevisionRef.current
     const serialized = JSON.stringify(snapshot)
     const delay = immediateSaveRef.current ? 0 : 650
@@ -422,6 +468,7 @@ export default function App() {
           const result = await saveOrganizationWorkspace(orgId, user.id, snapshot, workspaceVersionRef.current)
           workspaceVersionRef.current = result.version
           lastSavedSnapshotRef.current = serialized
+          if (titleScope) confirmTitleEdits(titleScope, snapshot.tasks)
           pendingSaveSnapshotRef.current = ''
           if (revision === localRevisionRef.current) {
             dirtyRef.current = false
@@ -465,6 +512,7 @@ export default function App() {
         const result = await saveOrganizationWorkspace(orgId, user!.id, snapshot, workspaceVersionRef.current)
         workspaceVersionRef.current = result.version
         lastSavedSnapshotRef.current = serialized
+        if (titleScope) confirmTitleEdits(titleScope, snapshot.tasks)
         if (revision === localRevisionRef.current) { dirtyRef.current = false; setSaveState('saved') }
       } catch (error) {
         void reportClientError('workspace-save', error)
@@ -479,7 +527,7 @@ export default function App() {
 
   const logout = async () => {
     if (dirtyRef.current) { setPermissionNotice('יש שינויים שטרם נשמרו. שמרו אותם לפני היציאה.'); return }
-    try { await signOut() } catch { setPermissionNotice('היציאה נכשלה. נסו שוב.') }
+    try { await signOut(); if (titleScope) storeTitleEdits(titleScope, []) } catch { setPermissionNotice('היציאה נכשלה. נסו שוב.') }
   }
 
   const refreshWorkspace = async () => {
@@ -494,6 +542,15 @@ export default function App() {
     setWorkspace(row.workspace)
   }
 
+  const titleConflictNotice = !!titleConflicts.length && permissions.tasks.edit && loadedTitleScopeRef.current === titleScope && <div className="error-banner save-recovery" role="alert">
+    <span>שם המשימה השתנה בשרת. העריכה המקומית לא דרסה אותו:</span>
+    {titleConflicts.map(edit => <input key={edit.id} aria-label="שם משימה שלא נשמר" value={edit.next} readOnly />)}
+    <button type="button" className="secondary" onClick={() => {
+      const conflicts = new Map(titleConflicts.map(edit => [edit.id, edit.next]))
+      storeTitleEdits(titleScope, readTitleEdits(titleScope).filter(edit => conflicts.get(edit.id) !== edit.next))
+      setTitleConflicts([])
+    }}>סגירה</button>
+  </div>
   const saveNotice = (saveState === 'error' || saveState === 'conflict') && <div className="error-banner save-recovery" role="alert">
     <span>{saveState === 'conflict' ? 'משתמש אחר עדכן את הנתונים. השינויים שלכם טרם נשמרו.' : (saveErrorMessage || 'השינויים טרם נשמרו. בדקו את החיבור ונסו שוב.')}</span>
     {saveState === 'error' ? <button type="button" className="secondary" onClick={() => { setPermissionNotice(''); setSaveAttempt((value) => value + 1) }}>ניסיון שמירה נוסף</button> : <button type="button" className="secondary" onClick={() => {
@@ -586,15 +643,15 @@ export default function App() {
   if (loadError) return <div className="auth-screen"><section className="login-card"><h1>לא ניתן לטעון את סביבת העבודה</h1><div className="error-banner">{loadError}</div><p>נסו שוב או פנו למנהל המערכת.</p><button className="secondary" onClick={() => window.location.reload()}>ניסיון מחדש</button></section></div>
   if (!loaded) return <div className="app-loading"><span className="ram-logo-shell loading-logo-shell"><img src="/ram-engineering-logo.png" alt="ר.א.ם הנדסה" width="1024" height="276" decoding="async" fetchPriority="high" /></span><span>טוען פרויקטים...</span></div>
 
-  if (role === 'external') return <BusinessOptionsProvider orgId={orgId} permissions={permissions} canManageStaff={canManageUsers}><WorkspaceSaveContext.Provider value={{ save: saveNow, commit: commitWorkspace, refresh: refreshWorkspace, state: saveState, allowed: canEdit, dirty: dirtyRef.current }}>{saveNotice}<ExternalTaskPage workspace={visibleWorkspace} userId={user.id} userName={String(user.user_metadata?.full_name || user.email || 'משתמש')} refreshWorkspace={refreshWorkspace} orgId={orgId} taskId={selectedTask} onTask={openTask} onLogout={() => void logout()} /></WorkspaceSaveContext.Provider></BusinessOptionsProvider>
+  if (role === 'external') return <BusinessOptionsProvider orgId={orgId} permissions={permissions} canManageStaff={canManageUsers}><WorkspaceSaveContext.Provider value={{ save: saveNow, commit: commitWorkspace, refresh: refreshWorkspace, state: saveState, allowed: canEdit, dirty: dirtyRef.current }}>{saveNotice}{titleConflictNotice}<ExternalTaskPage workspace={visibleWorkspace} userId={user.id} userName={String(user.user_metadata?.full_name || user.email || 'משתמש')} refreshWorkspace={refreshWorkspace} orgId={orgId} taskId={selectedTask} onTask={openTask} onLogout={() => void logout()} /></WorkspaceSaveContext.Provider></BusinessOptionsProvider>
 
-  if (selectedProject) return <BusinessOptionsProvider orgId={orgId} permissions={permissions} canManageStaff={canManageUsers}><WorkspaceSaveContext.Provider value={{ save: saveNow, commit: commitWorkspace, refresh: refreshWorkspace, state: saveState, allowed: canEdit, dirty: dirtyRef.current }}><DisplayContext.Provider value={displayPreferences}><div className={`app-shell project-mode ${!canEdit ? 'read-only-mode' : ''}`}><Sidebar onTask={openTask} page={page} setPage={(next) => openPage(next)} workspace={visibleWorkspace} permissions={permissions} open={sidebarOpen} setOpen={setSidebarOpen} user={user} onLogout={() => void logout()} isDeveloper={isDeveloper} canManageUsers={canManageUsers} /><div className="main"><Topbar search={search} setSearch={setSearch} searchResults={searchResults} urgentCount={urgentCount} onMenu={() => setSidebarOpen(true)} onAttention={openUrgent} saveState={saveState} canEdit={canEdit} /><main className="page-wrap project-page-wrap">{saveNotice}<TaskCalendarSync key={`${orgId}:${user.id}`} orgId={orgId} userId={user.id} workspace={visibleWorkspace} enabled={permissions.tasks.view && permissions.calendar.view && permissions.calendar.create && permissions.calendar.edit && permissions.calendar.delete} ready={!dirtyRef.current && saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} /><DriveAutoSync workspace={visibleWorkspace} enabled={permissions.files.create} reportsAllowed={permissions.reports.view} ready={saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} />{permissionNotice && <div className="error-banner permission-notice" role="alert">{permissionNotice}</div>}<ProjectWorkspace canCreateContacts={permissions.contacts.create} canInviteExternal={canManageUsers} key={selectedProject} initialEmailTask={mailTask?.projectId === selectedProject ? mailTask : null} projectId={selectedProject} initialTab={projectTab} workspace={visibleWorkspace} setWorkspace={editableSetWorkspace} orgId={orgId} projectPermissions={permissions.projects} taskPermissions={permissions.tasks} calendarPermissions={permissions.calendar} filePermissions={permissions.files} reportPermissions={permissions.reports} communicationPermissions={permissions.communication} onBack={() => openPage('projects')} onClient={permissions.contacts.view ? openClient : undefined} onTabChange={(tab) => { setProjectTab(tab); writeAppRoute({ page: 'projects', projectId: selectedProject, tab }) }} /></main></div></div></DisplayContext.Provider></WorkspaceSaveContext.Provider></BusinessOptionsProvider>
+  if (selectedProject) return <BusinessOptionsProvider orgId={orgId} permissions={permissions} canManageStaff={canManageUsers}><WorkspaceSaveContext.Provider value={{ save: saveNow, commit: commitWorkspace, refresh: refreshWorkspace, state: saveState, allowed: canEdit, dirty: dirtyRef.current }}><DisplayContext.Provider value={displayPreferences}><div className={`app-shell project-mode ${!canEdit ? 'read-only-mode' : ''}`}><Sidebar onTask={openTask} page={page} setPage={(next) => openPage(next)} workspace={visibleWorkspace} permissions={permissions} open={sidebarOpen} setOpen={setSidebarOpen} user={user} onLogout={() => void logout()} isDeveloper={isDeveloper} canManageUsers={canManageUsers} /><div className="main"><Topbar search={search} setSearch={setSearch} searchResults={searchResults} urgentCount={urgentCount} onMenu={() => setSidebarOpen(true)} onAttention={openUrgent} saveState={saveState} canEdit={canEdit} /><main className="page-wrap project-page-wrap">{saveNotice}{titleConflictNotice}<TaskCalendarSync key={`${orgId}:${user.id}`} orgId={orgId} userId={user.id} workspace={visibleWorkspace} enabled={permissions.tasks.view && permissions.calendar.view && permissions.calendar.create && permissions.calendar.edit && permissions.calendar.delete} ready={!dirtyRef.current && saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} /><DriveAutoSync workspace={visibleWorkspace} enabled={permissions.files.create} reportsAllowed={permissions.reports.view} ready={saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} />{permissionNotice && <div className="error-banner permission-notice" role="alert">{permissionNotice}</div>}<ProjectWorkspace canCreateContacts={permissions.contacts.create} canInviteExternal={canManageUsers} key={selectedProject} initialEmailTask={mailTask?.projectId === selectedProject ? mailTask : null} projectId={selectedProject} initialTab={projectTab} workspace={visibleWorkspace} setWorkspace={editableSetWorkspace} orgId={orgId} projectPermissions={permissions.projects} taskPermissions={permissions.tasks} calendarPermissions={permissions.calendar} filePermissions={permissions.files} reportPermissions={permissions.reports} communicationPermissions={permissions.communication} onBack={() => openPage('projects')} onClient={permissions.contacts.view ? openClient : undefined} onTabChange={(tab) => { setProjectTab(tab); writeAppRoute({ page: 'projects', projectId: selectedProject, tab }) }} /></main></div></div></DisplayContext.Provider></WorkspaceSaveContext.Provider></BusinessOptionsProvider>
 
   return <BusinessOptionsProvider orgId={orgId} permissions={permissions} canManageStaff={canManageUsers}><WorkspaceSaveContext.Provider value={{ save: saveNow, commit: commitWorkspace, refresh: refreshWorkspace, state: saveState, allowed: canEdit, dirty: dirtyRef.current }}><DisplayContext.Provider value={displayPreferences}><div className={`app-shell ${!canEdit ? 'read-only-mode' : ''}`}>
     <Sidebar onTask={openTask} page={page} setPage={(next) => openPage(next)} workspace={visibleWorkspace} permissions={permissions} open={sidebarOpen} setOpen={setSidebarOpen} user={user} onLogout={() => void logout()} isDeveloper={isDeveloper} canManageUsers={canManageUsers} />
     <div className="main">
       <Topbar search={search} setSearch={setSearch} searchResults={searchResults} urgentCount={urgentCount} onMenu={() => setSidebarOpen(true)} onAttention={openUrgent} saveState={saveState} canEdit={canEdit} />
-      <main className="page-wrap">{saveNotice}<TaskCalendarSync key={`${orgId}:${user.id}`} orgId={orgId} userId={user.id} workspace={visibleWorkspace} enabled={permissions.tasks.view && permissions.calendar.view && permissions.calendar.create && permissions.calendar.edit && permissions.calendar.delete} ready={!dirtyRef.current && saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} /><DriveAutoSync workspace={visibleWorkspace} enabled={permissions.files.create} reportsAllowed={permissions.reports.view} ready={saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} />
+      <main className="page-wrap">{saveNotice}{titleConflictNotice}<TaskCalendarSync key={`${orgId}:${user.id}`} orgId={orgId} userId={user.id} workspace={visibleWorkspace} enabled={permissions.tasks.view && permissions.calendar.view && permissions.calendar.create && permissions.calendar.edit && permissions.calendar.delete} ready={!dirtyRef.current && saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} /><DriveAutoSync workspace={visibleWorkspace} enabled={permissions.files.create} reportsAllowed={permissions.reports.view} ready={saveState !== 'saving' && saveState !== 'error' && saveState !== 'conflict'} />
         <header className="page-heading"><h1>{pageInfo[page]}</h1>{(role || isDeveloper) && <span className="role-badge">{roleLabel(role, isDeveloper)}</span>}</header>
         {permissionNotice && <div className="error-banner permission-notice" role="alert">{permissionNotice}</div>}
         {page === 'overview' && <Dashboard workspace={visibleWorkspace} onProject={openProject} onTask={openTask} onReport={openReport} onPage={(next) => openPage(next)} onCreate={(next) => openPage(next, true)} onUrgent={openUrgent} canView={{ clients: permissions.contacts.view, projects: permissions.projects.view, tasks: permissions.tasks.view, reports: permissions.reports.view, calendar: permissions.calendar.view }} canCreate={{ clients: permissions.contacts.create, projects: permissions.projects.create, tasks: permissions.tasks.create, reports: permissions.reports.create, calendar: permissions.calendar.create }} />}

@@ -24,6 +24,65 @@ const saved=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-d
 async function save(page){await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor()}
 try{
  await mkdir('artifacts/audit',{recursive:true})
+ await scenario('task title survives an immediate reload before the server receives the edit',async page=>{
+  await page.locator('tr[data-task-id="qa-task"] .task-title-input').waitFor()
+  const field=page.locator('tr[data-task-id="qa-task"] .task-title-input')
+  const title='QA fast reload title'
+  await field.fill(title)
+  await page.reload()
+  await page.locator('.topbar').waitFor()
+  await page.waitForFunction(title=>JSON.parse(localStorage.getItem('rameng-qa-developer')||'{}').tasks?.some(task=>task.id==='qa-task'&&task.title===title),title,{timeout:3500})
+  assert.equal(await field.inputValue(),title)
+ })
+ await scenario('rapid reload preserves an unrelated newer server field and does not leave a pending title',async page=>{
+  const field=page.locator('tr[data-task-id="qa-task"] .task-title-input')
+  await field.fill('QA persisted title')
+  await save(page)
+  await field.fill('QA second title after server change')
+  await page.evaluate(()=>{
+   const key='rameng-qa-developer', ws=JSON.parse(localStorage.getItem(key))
+   ws.tasks.find(task=>task.id==='qa-task').description='Remote description'
+   localStorage.setItem(key,JSON.stringify(ws))
+   localStorage.setItem(key+'-version',String(Number(localStorage.getItem(key+'-version'))+1))
+  })
+  await page.reload();await page.locator('.topbar').waitFor()
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).tasks.find(t=>t.id==='qa-task').title==='QA second title after server change',null,{timeout:5000})
+  const task=(await saved(page)).tasks.find(t=>t.id==='qa-task')
+  assert.equal(task.description,'Remote description')
+  await page.waitForFunction(()=>!sessionStorage.getItem('rameng-title-edit-v1:'+JSON.stringify(['qa-user','qa'])),null,{timeout:5000})
+ })
+ await scenario('rapid reload never overwrites a newer server title; the unsaved title can be copied',async page=>{
+  const field=page.locator('tr[data-task-id="qa-task"] .task-title-input')
+  await field.fill('QA original title')
+  await save(page)
+  await field.fill('QA unsaved local title')
+  await page.evaluate(()=>{
+   const key='rameng-qa-developer', ws=JSON.parse(localStorage.getItem(key))
+   ws.tasks.find(task=>task.id==='qa-task').title='QA competing server title'
+   localStorage.setItem(key,JSON.stringify(ws))
+   localStorage.setItem(key+'-version',String(Number(localStorage.getItem(key+'-version'))+1))
+  })
+  await page.reload();await page.locator('.topbar').waitFor()
+  const conflict=page.locator('.save-recovery input[readonly]')
+  assert.equal(await conflict.inputValue(),'QA unsaved local title')
+  assert.equal(await field.inputValue(),'QA competing server title')
+  assert.equal((await saved(page)).tasks.find(t=>t.id==='qa-task').title,'QA competing server title')
+ })
+ await scenario('rapid reload does not recreate a removed task',async page=>{
+  const field=page.locator('tr[data-task-id="qa-task"] .task-title-input')
+  await field.fill('QA original to delete')
+  await save(page)
+  await field.fill('QA pending removed task')
+  await page.evaluate(()=>{
+   const key='rameng-qa-developer', ws=JSON.parse(localStorage.getItem(key))
+   ws.tasks=ws.tasks.filter(task=>task.id!=='qa-task')
+   localStorage.setItem(key,JSON.stringify(ws))
+   localStorage.setItem(key+'-version',String(Number(localStorage.getItem(key+'-version'))+1))
+  })
+  await page.reload();await page.locator('.topbar').waitFor()
+  assert.equal(await field.count(),0)
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('rameng-title-edit-v1:'+JSON.stringify(['qa-user','qa']))),null)
+ })
  await scenario('task create, read, edit reminder, reload, and delete persist',async page=>{
   await page.getByRole('button',{name:'משימה חדשה',exact:true}).click()
   const form=page.getByRole('dialog',{name:'משימה חדשה',exact:true})
