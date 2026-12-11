@@ -44,6 +44,38 @@ do $$begin
  if public.deliver_task_deadline_reminders('2026-04-03 06:00:00Z')<>1 then raise exception 'Moved deadline not recalculated'; end if;
 end$$;
 reset role;
+-- Next scheduled runs must re-read the latest task, not an obsolete snapshot or recipient.
+update public.workspace_state
+set data=jsonb_set(data,'{tasks}',(data->'tasks')
+  || jsonb_build_array(
+    jsonb_build_object('id','will-delete','assigneeId','33000000-0000-0000-0000-000000000001','dueDate','2026-04-12','status','בתהליך','title','QA reminder lifecycle'),
+    jsonb_build_object('id','will-complete','assigneeId','33000000-0000-0000-0000-000000000001','dueDate','2026-04-12','status','בתהליך','title','QA reminder lifecycle'),
+    jsonb_build_object('id','will-reassign','assigneeId','33000000-0000-0000-0000-000000000001','dueDate','2026-04-12','status','בתהליך','title','QA reminder lifecycle'),
+    jsonb_build_object('id','will-disable','assigneeId','33000000-0000-0000-0000-000000000001','dueDate','2026-04-12','status','בתהליך','title','QA reminder lifecycle'),
+    jsonb_build_object('id','no-backfill','assigneeId','33000000-0000-0000-0000-000000000001','dueDate','2026-04-12','status','בתהליך','title','QA reminder lifecycle',
+      'deadlineReminders','{"mode":"custom","days":[-1,0,1],"enabledAt":"2026-04-12T12:00:00Z"}'::jsonb)))
+where org_id='44000000-0000-0000-0000-000000000001';
+update public.workspace_state
+set data=jsonb_set(data,'{tasks}',(
+  select jsonb_agg(case
+    when t->>'id'='will-complete' then t || '{"status":"בוצע","completedAt":"2026-04-10T10:00:00Z"}'::jsonb
+    when t->>'id'='will-reassign' then t || '{"assigneeId":"33000000-0000-0000-0000-000000000003"}'::jsonb
+    when t->>'id'='will-disable' then t || '{"deadlineReminders":{"mode":"off"}}'::jsonb
+    else t end order by ordinal)
+  from jsonb_array_elements(data->'tasks') with ordinality as entries(t,ordinal)
+  where t->>'id'<>'will-delete'))
+where org_id='44000000-0000-0000-0000-000000000001';
+set local role service_role;
+do $$begin
+ if public.deliver_task_deadline_reminders('2026-04-12 06:00:00Z')<>0 then
+   raise exception 'Deleted, completed, reassigned, disabled, or not-yet-enrolled reminder leaked';
+ end if;
+ if public.deliver_task_deadline_reminders('2026-04-13 06:00:00Z')<>1 then raise exception 'Expected one post-enrollment reminder'; end if;
+ if not exists(select 1 from public.task_notifications where task_id='no-backfill' and deadline_reminder_key is not null
+   and assigned_by is null and not background_ready and state='sent') then raise exception 'Unexpected external email queue state'; end if;
+end$$;
+reset role;
+
 grant select on public.memberships to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','33000000-0000-0000-0000-000000000001',true);

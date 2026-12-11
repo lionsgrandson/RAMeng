@@ -110,6 +110,8 @@ export const integrationsApi = {
   deleteMailDraft: (key: string,revision?:number,draftId?:string) => request<{ ok: boolean;revision?:number }>('/api/google/gmail/draft-v2', { method: 'DELETE', body: JSON.stringify({ key,revision,draftId }) }),
   saveMailDraft: (draft: MailDraft) => request<{ draft: MailDraft }>('/api/google/gmail/draft-v2', { method: 'PUT', body: JSON.stringify(draft), keepalive: new TextEncoder().encode(JSON.stringify(draft)).length < 60000 }),
   mailImages: (messageId: string) => request<{ images: Record<string, string> }>(`/api/google/gmail/images?messageId=${encodeURIComponent(messageId)}`),
+  taskMailPreferences: () => request<{ fieldIds: string[] | null }>('/api/profile/task-mail-fields'),
+  saveTaskMailPreferences: (fieldIds: string[]) => request<{ fieldIds: string[] }>('/api/profile/task-mail-fields', { method: 'PUT', body: JSON.stringify({ fieldIds }) }),
   mailSignature: () => request<{ html: string; enabled: boolean }>('/api/profile/signature'),
   saveMailSignature: (signature: { html: string; enabled: boolean }) => request<{ html: string; enabled: boolean }>('/api/profile/signature', { method: 'PUT', body: JSON.stringify(signature) }),
   status: () => request<IntegrationStatus>('/api/integrations/status'),
