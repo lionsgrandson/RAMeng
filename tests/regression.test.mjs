@@ -2025,6 +2025,30 @@ test('Google task synchronization creates, retries without duplicates, moves, re
   workspace.tasks=[];assert.equal((await sync()).deleted,1)
 })
 
+test('Google task sync clears incompatible fields for both all-day and timed transitions', async () => {
+  const fixture = taskGoogleFixture()
+  const task = {id:'t',title:'timed transition',dueDate:'2026-12-12'}
+  const workspace = {projects:[],tasks:[task]}
+  const sync = () => syncTaskCalendar(fixture.env,{},'user','org',workspace,fixture.google)
+  assert.equal((await sync()).created,1)
+  const id = [...fixture.events.keys()][0]
+  task.dueTime = '18:20'
+  assert.equal((await sync()).updated,1)
+  assert.equal(fixture.writes.at(-1).id,id)
+  for (const key of ['start','end']) assert.equal(fixture.writes.at(-1).body[key].date,null)
+  assert.equal(fixture.events.get(id).start.dateTime,'2026-12-12T16:20:00.000Z')
+  assert.equal((await sync()).unchanged,1)
+  delete task.dueTime
+  assert.equal((await sync()).updated,1)
+  assert.equal(fixture.writes.at(-1).id,id)
+  for (const key of ['start','end']) {
+    assert.equal(fixture.writes.at(-1).body[key].dateTime,null)
+    assert.equal(fixture.writes.at(-1).body[key].timeZone,null)
+  }
+  assert.equal((await sync()).unchanged,1)
+  assert.equal(fixture.events.size,1)
+})
+
 test('Google task synchronization never changes ordinary meetings, other organizations or other accounts', async()=>{
   const fixture=taskGoogleFixture()
   const markers=await taskGoogleEvents({projects:[],tasks:[{id:'other',title:'other',dueDate:'2026-11-13'}]},'user','other-org')
