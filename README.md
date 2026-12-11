@@ -122,6 +122,7 @@ deploy.cmd
 
 ```text
 https://rameng-crm.rameng-crm-worker.workers.dev/api/google/callback
+https://staging-rameng-crm.rameng-crm-worker.workers.dev/api/google/callback
 ```
 
 4. המפתח מעניק למשתמש מהימן הרשאת צפייה ועריכה תחת `Google Workspace — חיבור והגדרה`. המשתמש מזין את ה-Client ID וה-Client Secret בפאנל Google הייעודי, בלי לקבל גישה ל-Supabase או להגדרות תשתית אחרות. לחלופין, המפתח יכול לבצע זאת בעצמו.

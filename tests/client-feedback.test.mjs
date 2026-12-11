@@ -75,6 +75,25 @@ function gmailFixture(t,handler,role='admin'){
   t.mock.method(console,'log',()=>{});t.mock.method(console,'error',()=>{})
   return env
 }
+test('Google OAuth authorization uses the requesting environment and rejects a cross-environment callback',async t=>{
+  const env=gmailFixture(t,()=>assert.fail('OAuth mismatch must not contact Google'))
+  const config=await env.CONFIG.get('rameng:admin-config:v1')
+  await env.CONFIG.put('rameng:admin-config:v1',JSON.stringify({...config,googleClientId:'qa.apps.googleusercontent.com',googleClientSecret:'fake-test-secret'}))
+  const production='https://rameng-crm.rameng-crm-worker.workers.dev'
+  const staging='https://staging-rameng-crm.rameng-crm-worker.workers.dev'
+  for(const origin of [production,staging]){
+    const response=await worker.fetch(new Request(origin+'/api/google/auth-url',{headers:{authorization:'Bearer qa-token'}}),env)
+    assert.equal(response.status,200)
+    const url=new URL((await response.json()).url)
+    assert.equal(url.searchParams.get('redirect_uri'),origin+'/api/google/callback')
+    const state=url.searchParams.get('state')
+    assert.ok(state)
+    const wrongOrigin=origin===production?staging:production
+    const wrong=await worker.fetch(new Request(wrongOrigin+'/api/google/callback?code=fake&state='+state),env)
+    assert.equal(wrong.status,400)
+    assert.ok(await env.CONFIG.get('rameng:oauth-state:'+state))
+  }
+})
 test('sent mail queries Gmail SENT including direct Gmail sends, server search, paging and attachments',async t=>{
   const env=gmailFixture(t,async url=>{
     if(url.pathname.endsWith('/profile'))return Response.json({historyId:'901'})
