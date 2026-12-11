@@ -19,7 +19,7 @@ export default function TaskDetails({ task, workspace, setWorkspace, orgId, canE
   const patch = (value: Partial<Task>) => {
     try {
       const next=value.projectId!==undefined?moveTaskProject(workspace,task.id,value.projectId):workspace
-      if(!eligibleExternalContact(next,value.projectId ?? task.projectId,value.externalContactId === undefined ? task.externalContactId : value.externalContactId))throw Error(assignmentError)
+      if(('projectId' in value || 'externalContactId' in value) && !eligibleExternalContact(next,value.projectId ?? task.projectId,value.externalContactId === undefined ? task.externalContactId : value.externalContactId))throw Error(assignmentError)
       setWorkspace({...next,tasks:next.tasks.map(item=>item.id===task.id?{...item,...value}:item)});setError('')
     }catch(error){setError((error as Error).message)}
   }
