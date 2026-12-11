@@ -92,6 +92,13 @@ export async function syncTaskCalendar(env, config, userId, orgId, workspace, go
     if (same(current, next)) { counts.unchanged++; return }
     if (!current.etag) throw fail('האירוע אינו עדכני. נסו לסנכרן שוב.')
     const { id: _id, ...payload } = next
+    // PATCH preserves unspecified nested fields. Clear the old representation
+    // when converting an all-day event to a timed event, or vice versa.
+    if (Boolean(current.start?.date) !== Boolean(next.start.date)) {
+      const clear = next.start.date ? { dateTime: null, timeZone: null } : { date: null }
+      payload.start = { ...clear, ...next.start }
+      payload.end = { ...clear, ...next.end }
+    }
     const response = await call(`${API}/${encodeURIComponent(current.id)}?sendUpdates=none`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'If-Match': current.etag }, body: JSON.stringify(payload) })
     if (!response.ok) throw fail('עדכון משימה ב-Google Calendar ממתין לניסיון נוסף.')
     counts.updated++
