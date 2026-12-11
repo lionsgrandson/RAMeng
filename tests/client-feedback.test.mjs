@@ -10,6 +10,16 @@ import { mailRewriteConfig,rewriteMail } from '../worker/src/mailRewrite.js'
 const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[],entries:[]},cacheDir:'node_modules/.vite-feedback',server:{middlewareMode:true},appType:'custom'})
 after(()=>server.close())
 const {cloneWorkspace}=await server.ssrLoadModule('/src/seed.ts')
+const {taskMailFields,defaultTaskMailText,missingTaskMailText}=await server.ssrLoadModule('/src/lib/taskMailFields.ts')
+test('task mail defaults never include private descriptions and repeated insertion is idempotent',()=>{
+  const workspace={projects:[{id:'p',name:'Project'}],team:[],contacts:[],categories:[]}
+  const task={title:'Task',projectId:'p',description:'PRIVATE SECRET',externalDescription:'Approved description',dueDate:'2026-12-15',status:'Open',priority:'Normal',createdAt:'2026-12-11'}
+  const fields=taskMailFields(task,workspace);const text=defaultTaskMailText(fields)
+  assert.match(text,/Approved description/);assert.match(text,/Project/);assert.doesNotMatch(JSON.stringify(fields),/PRIVATE SECRET/);assert.doesNotMatch(text,/Open/)
+  assert.equal(missingTaskMailText(fields.filter(field=>field.selectedByDefault),text),'')
+  assert.equal(missingTaskMailText(fields.filter(field=>field.id==='status'),text),'סטטוס: Open')
+  assert.equal(taskMailFields({...task,projectId:undefined},workspace).some(field=>field.id==='project'),false)
+})
 const {addProfession,importProfessions,clientProfessions}=await server.ssrLoadModule('/src/lib/professions.ts')
 const {taskDeadlineFields,isTaskOverdue}=await server.ssrLoadModule('/src/lib/taskTime.ts')
 const {planProjectContactImport}=await server.ssrLoadModule('/src/lib/imports.ts')
