@@ -935,7 +935,10 @@ async function buildGmailMessage(body, env, config, userId, draft = false) {
   if (threadId && !draft) {
     const thread = await googleFetch(env, config, userId, `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References`)
     if (!thread.ok) throw Object.assign(new Error('ההתכתבות אינה זמינה בחשבון שלך'), { status: thread.status })
-    const headers = (await thread.json()).messages?.at(-1)?.payload?.headers || []
+    // A synced reply draft may be newest in the thread, but recipients never received it.
+    const deliveredMessage = (await thread.json()).messages?.findLast(message => !message.labelIds?.includes('DRAFT') && headerValue(message.payload?.headers || [], 'Message-ID'))
+    const headers = deliveredMessage?.payload?.headers || []
+    if (!deliveredMessage) throw Object.assign(new Error('לא נמצאה הודעה שנשלחה בהתכתבות. לא בוצעה שליחה.'), { status: 409, category: 'reply_target_not_found' })
     const messageId = headerValue(headers, 'Message-ID').replace(/[\r\n]/g, '').slice(0, 1000)
     const references = headerValue(headers, 'References').replace(/[\r\n]/g, '').slice(-3000)
     if (messageId) replyHeaders.push(`In-Reply-To: ${messageId}`, `References: ${references ? `${references} ` : ''}${messageId}`)
