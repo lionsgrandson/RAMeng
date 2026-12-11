@@ -903,12 +903,12 @@ test('read-only accounts cannot upload Drive files or obtain a Google Picker tok
 test('Gmail replies validate the thread in the caller mailbox and include RFC reply headers', async (t) => {
   let sent = ''
   const { privateEnv } = googleFixture(t, async (url, init) => {
-    if (url.pathname.endsWith('/threads/thread')) return Response.json({ messages: [{ payload: { headers: [{ name: 'Message-ID', value: '<original@example.test>' }, { name: 'References', value: '<older@example.test>' }] } }] })
+    if (url.pathname.endsWith('/threads/thread')) return Response.json({ messages: [{ labelIds: ['SENT'], payload: { headers: [{ name: 'Message-ID', value: '<original@example.test>' }, { name: 'References', value: '<older@example.test>' }] } }, { labelIds: ['DRAFT'], payload: { headers: [{ name: 'Message-ID', value: '<unsent-draft@example.test>' }] } }] })
     sent = Buffer.from(JSON.parse(init.body).raw, 'base64url').toString('utf8')
     return Response.json({ id: 'sent', threadId: 'thread' })
   })
   const response = await worker.fetch(request('/api/google/gmail/send', { to: 'client@example.test', subject: 'QA', body: 'QA reply', threadId: 'thread' }), privateEnv)
-  assert.equal(response.status, 200); assert.match(sent, /In-Reply-To: <original@example.test>/); assert.match(sent, /References: <older@example.test> <original@example.test>/)
+  assert.equal(response.status, 200); assert.match(sent, /In-Reply-To: <original@example.test>/); assert.match(sent, /References: <older@example.test> <original@example.test>/); assert.doesNotMatch(sent, /unsent-draft@example.test/)
 })
 
 test('client calendar combines visible calendars and deduplicates the same meeting across calendars', async (t) => {
