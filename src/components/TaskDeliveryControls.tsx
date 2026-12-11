@@ -9,9 +9,9 @@ import { taskMailFields } from '../lib/taskMailFields'
 import { taskSaveErrorMessage } from '../lib/taskSaveError'
 
 const labels: Record<string,string> = {pending:'ממתין לשליחה',sending:'בתהליך שליחה',sent:'נשלח',failed:'נכשל',uncertain:'דורש בדיקה בתיקיית נשלח',cancelled:'בוטל'}
-export default function TaskDeliveryControls({task,orgId,workspace,canSend,initialReview=false}:{task:Task;orgId:string;workspace:Workspace;canSend:boolean;initialReview?:boolean}) {
+export default function TaskDeliveryControls({task,orgId,workspace,canSend,initialReview=false,initialSchedule=false}:{task:Task;orgId:string;workspace:Workspace;canSend:boolean;initialReview?:boolean;initialSchedule?:boolean}) {
   const assignmentKey = JSON.stringify([task.id, task.projectId, task.externalContactId])
-  const [items,setItems] = useState<TaskDelivery[]>([]); const [reviewKey,setReviewKey] = useState(initialReview ? assignmentKey : ''); const review = reviewKey === assignmentKey; const setReview = (checked:boolean) => setReviewKey(checked ? assignmentKey : ''); const [scheduled,setScheduled] = useState(false); const [date,setDate] = useState(''); const [time,setTime] = useState('09:00'); const [subject,setSubject] = useState(`משימה לטיפול: ${task.title}`); const [body,setBody] = useState('אפשר להשיב למייל זה.')
+  const [items,setItems] = useState<TaskDelivery[]>([]); const [reviewKey,setReviewKey] = useState(initialReview ? assignmentKey : ''); const review = reviewKey === assignmentKey; const setReview = (checked:boolean) => setReviewKey(checked ? assignmentKey : ''); const [scheduled,setScheduled] = useState(initialReview && initialSchedule); const [date,setDate] = useState(''); const [time,setTime] = useState('09:00'); const [subject,setSubject] = useState(`משימה לטיפול: ${task.title}`); const [body,setBody] = useState('אפשר להשיב למייל זה.')
   const [busy,setBusy] = useState(false); const [error,setError] = useState(''); const [notice,setNotice] = useState(''); const key=useRef(crypto.randomUUID()); const lock=useRef(false)
   const saved = useContext(WorkspaceSaveContext)
   const contact=workspace.contacts.find(contact=>contact.id===task.externalContactId)

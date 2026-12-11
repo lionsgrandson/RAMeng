@@ -81,6 +81,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
   const [editingTemplates,setEditingTemplates]=useState(false)
   const [detailsTab,setDetailsTab]=useState<'details'|'mail'>('details')
   const [notifyId,setNotifyId]=useState('')
+  const [scheduleDelivery,setScheduleDelivery]=useState(false)
   const [detailsId, setDetailsId] = useState(''); const [newProjectId, setNewProjectId] = useState(projectId || ''); const [newContactId, setNewContactId] = useState(''); const [newProfession, setNewProfession] = useState('')
   const tableRef = useRef<HTMLDivElement>(null)
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({})
@@ -435,8 +436,8 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
 
     {commentTask && <Modal title={`תגובות — ${commentTask.title}`} onClose={() => setCommentTask(null)}><TaskComments team={workspace.team} orgId={orgId} taskId={commentTask.id} canComment={canStatus} /></Modal>}
     {editingTemplates && <TaskTemplates workspace={workspace} setWorkspace={setWorkspace} onClose={()=>setEditingTemplates(false)}/>}
-    {contactTask && <TaskContactAssignment task={contactTask} workspace={workspace} setWorkspace={setWorkspace} canCreateContacts={canCreateContacts} orgId={orgId} canInvite={canInviteExternal} onContact={onContact} canSend={canSendMail} onNotify={()=>{setNotifyId(contactTask.id);setDetailsId(contactTask.id)}} onClose={() => setContactTask(null)} />}
-    {detailsId && workspace.tasks.find(task => task.id === detailsId) && <TaskDetails initialTab={detailsTab} task={workspace.tasks.find(task => task.id === detailsId)!} workspace={workspace} setWorkspace={setWorkspace} orgId={orgId} canEdit={canUpdate} canCreateContact={canCreateContacts} canCreateProfession={canCreate} canSendMail={canSendMail} initialNotify={notifyId===detailsId} onClose={() => {setDetailsId('');setNotifyId('');setDetailsTab('details')}} />}
+    {contactTask && <TaskContactAssignment task={contactTask} workspace={workspace} setWorkspace={setWorkspace} canCreateContacts={canCreateContacts} orgId={orgId} canInvite={canInviteExternal} onContact={onContact} canSend={canSendMail} onNotify={scheduled=>{setScheduleDelivery(scheduled);setDetailsTab('details');setNotifyId(contactTask.id);setDetailsId(contactTask.id)}} onClose={() => setContactTask(null)} />}
+    {detailsId && workspace.tasks.find(task => task.id === detailsId) && <TaskDetails initialTab={detailsTab} task={workspace.tasks.find(task => task.id === detailsId)!} workspace={workspace} setWorkspace={setWorkspace} orgId={orgId} canEdit={canUpdate} canCreateContact={canCreateContacts} canCreateProfession={canCreate} canSendMail={canSendMail} initialNotify={notifyId===detailsId} initialSchedule={notifyId===detailsId && scheduleDelivery} onClose={() => {setDetailsId('');setNotifyId('');setScheduleDelivery(false);setDetailsTab('details')}} />}
     {canCreate && creatingFor && <Modal title={creatingFor.parentId ? 'תת-משימה חדשה' : 'משימה חדשה'} onClose={() => setCreatingFor(null)} wide>
       <form className="form-grid two-col" onSubmit={submitTask}>
         {selectedParent && <div className="task-parent-note full"><strong>תת-משימה של:</strong> {selectedParent.title}</div>}

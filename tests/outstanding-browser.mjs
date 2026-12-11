@@ -68,6 +68,23 @@ try{
   const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer'))),task=state.tasks.find(task=>task.title==='Email without project')
   assert.ok(!task.projectId);assert.equal(task.externalContactId,'qa-client');assert.equal(task.sourceEmail.messageId,'qa-mail');assert.equal(task.sourceEmail.subject,'מייל בדיקה');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
  },'inbox')
+
+ await scenario('row assignment starts private and opens scheduling without queueing',async page=>{
+  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled row schedule');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
+  const id=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).tasks.find(t=>t.title==='Controlled row schedule').id)
+  await page.locator('[data-task-id="'+id+'"]').getByRole('button',{name:'הקצאה לאיש קשר',exact:true}).click()
+  const row=page.getByRole('dialog',{name:/אחראי חיצוני.*Controlled row schedule/})
+  await row.getByLabel('איש קשר להקצאת משימה',{exact:true}).selectOption('qa-client')
+  const notify=row.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני',exact:true})
+  assert.equal(await notify.isChecked(),false)
+  assert.equal(await row.getByLabel('מועד שליחת הודעה',{exact:true}).count(),0)
+  await notify.check();await row.getByLabel('מועד שליחת הודעה',{exact:true}).selectOption('scheduled')
+  await row.getByRole('button',{name:'שמירה',exact:true}).click()
+  const review=page.getByRole('dialog',{name:'Controlled row schedule',exact:true})
+  await review.getByLabel('תאריך שליחה',{exact:true}).waitFor()
+  assert.equal(await review.getByLabel('מועד שליחת הודעה',{exact:true}).inputValue(),'scheduled')
+  assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
+ })
  await scenario('task retains a selectable original email after a separate delivery thread is linked',async page=>{
   await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled source task');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
   const id=await page.evaluate(()=>{const key='rameng-qa-developer',w=JSON.parse(localStorage.getItem(key)),task=w.tasks.find(t=>t.title==='Controlled source task');task.sourceEmail={provider:'gmail',messageId:'qa-original-message',threadId:'qa-original',mailboxUserId:'qa-user'};localStorage.setItem(key,JSON.stringify(w));localStorage.setItem('qa-task-mail-links',JSON.stringify({[task.id]:{threadId:'qa-followup',to:'controlled@example.test'}}));localStorage.setItem('qa-distinct-threads','1');return task.id})
