@@ -27,6 +27,8 @@ try {
   }
   await client.query(await readFile('tests/mail-integrity.sql','utf8'))
   console.log('PASS private mail revisions, deletion tombstones, duplicate send keys and custom-color permissions')
+  await client.query(await readFile('tests/deadline-reminders.sql','utf8'))
+  console.log('PASS automatic deadline reminders, DST, idempotency, permission and rescheduling')
   // The normal migration pass also covers databases where the optional
   // platform function is absent. Exercise its present case and DDL behavior.
   for (const file of ['tests/platform-rls-bootstrap.sql', 'supabase/migrations/20261020021737_restrict_rls_event_trigger_execution.sql', 'tests/platform-rls-assertions.sql']) {

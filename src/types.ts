@@ -61,7 +61,11 @@ export interface Project {
   createdAt: string
 }
 
+export interface WorkspaceDeadlineReminders { enabled: boolean; days: number[]; enabledAt: string }
+export interface TaskDeadlineReminder { mode: 'inherit' | 'off' | 'custom'; days: number[]; enabledAt: string; customAt?: string }
+
 export interface Task {
+  deadlineReminders?: TaskDeadlineReminder
   professionId?: ID
   id: ID
   projectId?: ID
@@ -254,6 +258,7 @@ export interface ClientNote {
 }
 
 export interface AppSettings {
+  deadlineReminders?: WorkspaceDeadlineReminders
   timeZone?: string
   organizationName: string
   organizationShortName: string
