@@ -244,7 +244,7 @@ try {
     await page.screenshot({path:'artifacts/audit/report-long-print.png',fullPage:true})
   }, '', 'reports&report=qa-report')
   await scenario('status settings add, rename and safely reassign custom status', async page => {
-    await page.getByRole('tab', { name: 'תצוגה', exact: true }).click()
+    const settingsNavigation=page.getByRole('combobox',{name:'מעבר בהגדרות',exact:true});if(await settingsNavigation.isVisible())await settingsNavigation.selectOption('display');else await page.getByRole('tab', { name: 'תצוגה', exact: true }).click()
     await page.getByLabel('סטטוס חדש', { exact: true }).fill('לבדיקה')
     await page.getByRole('button', { name: 'הוספת סטטוס' }).click()
     await page.getByRole('button', { name: 'שינוי שם סטטוס לבדיקה', exact: true }).click()
@@ -543,7 +543,7 @@ try {
     assert.deepEqual(Buffer.concat(chunks), pdf)
   }, '', 'projects&project=qa-project&tab=files')
   await scenario('scope task column order and visibility persist in project tables', async page => {
-    await page.getByRole('tab', { name: 'תצוגה', exact: true }).click()
+    const settingsNavigation=page.getByRole('combobox',{name:'מעבר בהגדרות',exact:true});if(await settingsNavigation.isVisible())await settingsNavigation.selectOption('display');else await page.getByRole('tab', { name: 'תצוגה', exact: true }).click()
     const category = page.locator('.display-column-row[data-column-key="__categories"]')
     for (let count = 0; count < 20 && await category.getByRole('button', { name: 'הזזת מקצוע למעלה', exact: true }).isEnabled(); count++) {
       await category.getByRole('button', { name: 'הזזת מקצוע למעלה', exact: true }).click()
@@ -634,7 +634,7 @@ try {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   }, '', '__auth', {hasTouch:true,viewport:{width:390,height:950}})
   await scenario('external contact association stays internal without invitations or delivery', async page => {
-    await page.locator('.task-action-disclosure>summary').first().click()
+    await page.locator('.task-table .action-menu-trigger').first().click()
     await page.getByRole('button',{name:'הקצאה לאיש קשר',exact:true}).click()
     const dialog=page.getByRole('dialog')
     await dialog.getByLabel('איש קשר להקצאת משימה',{exact:true}).selectOption({label:'+ הוספת פריט חדש'})

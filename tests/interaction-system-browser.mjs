@@ -46,7 +46,7 @@ try{
   if(width<=600)await run('task-menu',width,async(page,go)=>{
    await go('tasks');const button=page.locator('.mobile-task-card .action-menu-trigger').first();await button.scrollIntoViewIfNeeded();const r=await button.boundingBox();await page.evaluate(delta=>window.scrollBy(0,delta),r.y-190);await button.click()
    const dialog=page.getByRole('dialog');await dialog.waitFor();await visibleButtons(dialog)
-   assert.ok(await dialog.getByRole('button',{name:'כל הפרטים והמייל'}).isVisible())
+   assert.ok(await dialog.getByRole('button',{name:'פרטי משימה ומייל'}).isVisible())
    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await button.getAttribute('aria-expanded'),'false')
    assert.ok(await button.evaluate(e=>e===document.activeElement),'focus not restored')
    assert.ok((await page.locator('.task-card-title').first().boundingBox()).height>=44)
@@ -55,8 +55,8 @@ try{
   if(width<=600)await run('advanced-task-table',width,async(page,go)=>{
    await go('tasks');const tableDisclosure=page.locator('.task-full-table-disclosure');await tableDisclosure.locator(':scope>summary').click()
    const full=page.getByRole('button',{name:'כל העמודות בטבלה',exact:true});if(await full.count()&&await full.isVisible())await full.click()
-   const row=page.locator('tr[data-task-id]').first();await row.locator('.task-action-disclosure>summary').click()
-   const child=row.getByRole('button',{name:'תת-משימה',exact:true});await child.scrollIntoViewIfNeeded()
+   const row=page.locator('tr[data-task-id]').first();await row.locator('.action-menu-trigger').click();const menu=page.getByRole('dialog',{name:'פעולות במשימה',exact:true});await menu.waitFor();await visibleButtons(menu)
+   const child=menu.getByRole('button',{name:'תת-משימה',exact:true});await child.scrollIntoViewIfNeeded()
    assert.ok(await child.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),'sticky title covered table action')
    await child.click();const d=page.getByRole('dialog',{name:'תת-משימה חדשה'});await d.waitFor()
    await page.keyboard.press('Escape');await d.waitFor({state:'hidden'})
@@ -91,6 +91,7 @@ try{
   await run('report-filters',width,async(page,go)=>{
    await go('reports');const disclosure=page.locator('.ui-list-filters');assert.equal(await disclosure.getAttribute('open'),width>600?'':null)
    if(width<601){const report=page.locator('.linked-report-row').first();assert.ok((await report.boundingBox()).y<800,'first report too far below fold');await disclosure.locator('summary').click()}
+   if(width>=768){const layout=await disclosure.evaluate(e=>{const parent=e.parentElement.getBoundingClientRect(),r=e.getBoundingClientRect();const controls=[...e.querySelectorAll('.ui-filter-grid>label')].map(x=>x.getBoundingClientRect());return {width:r.width,parent:parent.width,columns:new Set(controls.map(x=>Math.round(x.x))).size}});assert.ok(layout.width>=layout.parent*.8&&layout.columns>=3,'report filters crunched into one grid cell '+JSON.stringify(layout))}
    await disclosure.getByLabel('מצב',{exact:true}).selectOption('פתוחים');assert.equal(await disclosure.getByLabel('מצב',{exact:true}).inputValue(),'פתוחים')
    await disclosure.locator('summary').click();await disclosure.locator('summary').click();assert.equal(await disclosure.getByLabel('מצב',{exact:true}).inputValue(),'פתוחים')
   },1000)

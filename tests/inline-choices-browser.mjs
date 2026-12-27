@@ -153,7 +153,7 @@ try {
       await page.reload();await revealDesignControls(page);assert.equal(await page.getByRole('combobox',{name:'סטטוס אישור עבור QA custom status form',exact:true}).inputValue(),value)
     })
     await scenario('subtask inline status creation persists the real parent relationship',async page=>{
-      await revealTaskActions(page.locator('[data-task-id="qa-task"]'));await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'תת-משימה',exact:true}).click()
+      await (await revealTaskActions(page.locator('[data-task-id="qa-task"]'))).getByRole('button',{name:'תת-משימה',exact:true}).click()
       const parent=page.getByRole('dialog')
       await parent.locator('[name="title"]').fill('QA inline subtask')
       await add(page,parent.getByRole('combobox',{name:'סטטוס',exact:true}),'סטטוס')

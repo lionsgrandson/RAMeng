@@ -19,13 +19,14 @@ export async function revealDesignControls(page) {
  if(await columns.count()&&await columns.first().isVisible())await columns.first().click()
 }
 export async function revealTaskActions(row) {
- const summary=row.locator('.task-action-disclosure:not([open])>summary')
- if(await summary.count()&&await summary.first().isVisible())await summary.first().click()
+ const trigger=row.locator('.action-menu-trigger')
+ await trigger.scrollIntoViewIfNeeded();await trigger.click()
+ const menu=row.page().getByRole('dialog',{name:'פעולות במשימה',exact:true});await menu.waitFor();return menu
 }
 export async function selectDesignTab(page,label) {
  const tab=page.getByRole('tab',{name:label,exact:true})
  if(await tab.count()&&await tab.first().isVisible()){await tab.first().click();return}
- const select=page.getByRole('combobox',{name:'מעבר בפרויקט',exact:true})
+ const select=page.getByRole('combobox',{name:/^מעבר (בפרויקט|בהגדרות)$/})
  if(await select.count()&&await select.isVisible()){await select.selectOption({label});return}
  await tab.click()
 }

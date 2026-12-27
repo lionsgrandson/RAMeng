@@ -72,6 +72,12 @@
   .task-card-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .task-card-fields label { min-width:0; font-size:13px; color:#526474; }
   .mobile-task-card footer { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:14px; font-size:13px; color:#526474; }
+  /* Narrow tablet/phone editors need their entire viewport for horizontal
+     columns; a 260–450px pinned cell otherwise masks adjacent actions. */
+  @media(max-width:900px) {
+    .task-table td[data-column-key=title] { position:static; z-index:auto; }
+    .task-table th[data-column-key=title] { inset-inline-start:auto; z-index:4; }
+  }
   @media(max-width:600px) {
     .task-board-wrap { display:flex; flex-direction:column; }
     .task-board-wrap>* { order:6; }
@@ -87,10 +93,6 @@
     .task-full-table-disclosure .task-table th { display:table-cell!important; }
     .task-full-table-disclosure .task-table td { display:table-cell!important; }
     .task-full-table-disclosure .task-table tr { display:table-row!important; }
-    /* Phone cards keep the task title in view; the optional wide editor must
-       scroll every column freely rather than covering 260px of a 320px viewport. */
-    .task-table td[data-column-key=title] { position:static; z-index:auto; }
-    .task-table th[data-column-key=title] { inset-inline-start:auto; z-index:4; }
     .task-full-table-disclosure .task-table { display:table!important; }
     .task-scroll-controls { position:static; }
     .task-scroll-controls>button { display:none; }

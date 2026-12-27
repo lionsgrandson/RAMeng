@@ -8,7 +8,13 @@
 .ui-dialog .modal-content { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; }
 .ui-dialog .form-actions { position:sticky; bottom:0; background:#fff; z-index:1; padding-block:8px; }
 .action-menu { flex:none; min-width:0; }
-.action-menu-trigger { min-height:44px; }
+.action-menu-trigger { min-height:44px!important; }
+.task-cell-action-menu .action-menu-trigger { width:100%; min-width:44px; white-space:normal; overflow-wrap:normal; }
+/* Adjacent row controls allocate space to the action’s actual label first. */
+.ui-inline-field-action { display:grid!important; grid-template-columns:minmax(0,1fr); gap:8px; min-width:0!important; align-items:center; }
+.ui-inline-field-action:has(>button) { grid-template-columns:minmax(0,1fr) max-content; }
+.ui-inline-field-action > :is(input,select) { width:100%; min-width:0!important; }
+.ui-inline-field-action > button { min-width:44px!important; min-height:44px!important; white-space:nowrap!important; overflow-wrap:normal; }
 .action-sheet.modal-card { width:min(100%,28rem); }
 .action-sheet-options { display:grid; gap:8px; min-width:0; }
 .action-sheet-options button { min-height:44px; width:100%; overflow-wrap:anywhere; text-align:start; display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--line); background:white; border-radius:7px; color:var(--ink); }
@@ -24,17 +30,30 @@
 .client-picker-option.has-card-action { grid-template-columns:auto auto minmax(0,1fr) auto; gap:8px; }
 .client-picker-option.has-card-action .client-picker-state { display:none; }
 .client-picker-option.has-card-action .contact-name-link { min-width:5.25rem; min-height:44px; width:auto; white-space:normal; overflow-wrap:normal; padding:8px; }
-.ui-list-filters { flex:1 1 100%; margin:0; min-width:0; }
-.ui-filter-grid { display:flex; flex-wrap:wrap; gap:10px; padding:10px 0; align-items:end; }
-.ui-filter-grid>* { flex:1 1 140px; min-width:0; }
+.ui-list-filters { flex:1 1 100%; grid-column:1/-1; margin:0; min-width:0; }
+.ui-list-filters>summary { width:fit-content; max-width:100%; }
+.ui-filter-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px; padding:10px 0; align-items:end; }
+.ui-filter-grid>* { min-width:0; }
 .ui-form-section { grid-column:1/-1; min-width:0; border-top:1px solid var(--line); }
 .ui-form-section>summary { padding:12px; cursor:pointer; font-weight:600; }
 .ui-form-section>.form-grid { padding:10px 0; }
+/* The legacy dense table styles reduce native controls to 36–40px. Keep the
+   shared editor touch targets reachable on phones and tablets without widening
+   the page; the table already has its own horizontal viewport. */
+@media (max-width:900px), (pointer:coarse) {
+ .table-scroll :is(input.cell-input, select.cell-input, button.task-action-btn) { min-height:44px!important; }
+ .ui-dialog>header .icon-btn { min-width:44px!important; min-height:44px!important; }
+}
+.ui-responsive-nav-select { display:none; }
 @media(max-width:600px){
+ .ui-responsive-nav-tabs { display:none!important; }
+ .ui-responsive-nav-select { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
+ .ui-responsive-nav-select select { min-height:44px!important; width:100%; min-width:0; }
  .ui-dialog-backdrop.action-sheet-backdrop { align-items:flex-end; }
  .action-sheet.modal-card { border-radius:12px 12px 0 0; width:100%; }
  .task-card-title,.task-filter-disclosure>summary,.project-advanced-filters>summary,.ui-form-section>summary,.task-board-wrap [role=tab],.task-board-wrap .task-view-tabs button { min-height:44px; }
- .ui-filter-grid>* { flex-basis:100%; }
+ .ui-filter-grid { grid-template-columns:minmax(0,1fr); }
+ .ui-list-filters>summary { width:100%; }
  .client-picker-option.has-card-action { grid-template-columns:auto minmax(0,1fr) auto; }
  .client-picker-option.has-card-action .client-picker-avatar { display:none; }
 }

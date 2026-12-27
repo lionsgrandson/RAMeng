@@ -73,7 +73,7 @@ try{
  await scenario('row assignment starts private and opens scheduling without queueing',async page=>{
   await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled row schedule');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
   const id=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).tasks.find(t=>t.title==='Controlled row schedule').id)
-  await revealTaskActions(page.locator('[data-task-id="'+id+'"]'));await page.locator('[data-task-id="'+id+'"]').getByRole('button',{name:'הקצאה לאיש קשר',exact:true}).click()
+  await (await revealTaskActions(page.locator('[data-task-id="'+id+'"]'))).getByRole('button',{name:'הקצאה לאיש קשר',exact:true}).click()
   const row=page.getByRole('dialog',{name:/אחראי חיצוני.*Controlled row schedule/})
   await row.getByLabel('איש קשר להקצאת משימה',{exact:true}).selectOption('qa-client')
   const notify=row.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני',exact:true})
@@ -89,7 +89,7 @@ try{
  await scenario('task retains a selectable original email after a separate delivery thread is linked',async page=>{
   await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled source task');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
   const id=await page.evaluate(()=>{const key='rameng-qa-developer',w=JSON.parse(localStorage.getItem(key)),task=w.tasks.find(t=>t.title==='Controlled source task');task.sourceEmail={provider:'gmail',messageId:'qa-original-message',threadId:'qa-original',mailboxUserId:'qa-user'};localStorage.setItem(key,JSON.stringify(w));localStorage.setItem('qa-task-mail-links',JSON.stringify({[task.id]:{threadId:'qa-followup',to:'controlled@example.test'}}));localStorage.setItem('qa-distinct-threads','1');return task.id})
-  await page.reload();await revealDesignControls(page);await revealTaskActions(page.locator(`[data-task-id="${id}"]`));await page.locator(`[data-task-id="${id}"]`).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Controlled source task',exact:true});await dialog.getByRole('button',{name:'התכתבות במייל',exact:true}).click()
+  await page.reload();await revealDesignControls(page);await (await revealTaskActions(page.locator(`[data-task-id="${id}"]`))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Controlled source task',exact:true});await dialog.getByRole('button',{name:'התכתבות במייל',exact:true}).click()
   await dialog.getByRole('heading',{name:'Controlled follow-up thread',exact:true}).waitFor();await dialog.getByRole('button',{name:'המייל המקורי',exact:true}).click();await dialog.getByRole('heading',{name:'Controlled original thread',exact:true}).waitFor()
   await dialog.getByRole('button',{name:'התכתבות המשימה',exact:true}).click();await dialog.getByRole('heading',{name:'Controlled follow-up thread',exact:true}).waitFor()
   assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('rameng-qa-developer')).tasks.find(t=>t.id===id).sourceEmail.threadId,id),'qa-original')

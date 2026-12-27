@@ -48,11 +48,11 @@ try {
   await dialog.getByRole('button',{name:'יצירת משימה',exact:true}).click()
   if(width<601) {
    const card=page.locator('.mobile-task-card').filter({has:page.getByRole('button',{name:'משימת אב UX',exact:true})})
-   await card.locator('summary').click();await card.getByRole('button',{name:'הוספת תת־משימה',exact:true}).click()
+   await card.locator('.action-menu-trigger').click();await page.getByRole('dialog',{name:'פעולות במשימה',exact:true}).getByRole('button',{name:'תת-משימה',exact:true}).click()
   } else {
    const row=page.locator('tr[data-task-id]').filter({has:page.locator('input[value="משימת אב UX"]')})
-   await row.locator('.task-action-disclosure>summary').click()
-   await row.getByRole('button',{name:'תת-משימה',exact:true}).click()
+   await row.locator('.action-menu-trigger').click()
+   await page.getByRole('dialog',{name:'פעולות במשימה',exact:true}).getByRole('button',{name:'תת-משימה',exact:true}).click()
   }
   dialog=page.getByRole('dialog',{name:'תת-משימה חדשה',exact:true})
   assert.match(await dialog.locator('.task-parent-note').innerText(),/משימת אב UX/)

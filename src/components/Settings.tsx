@@ -49,14 +49,16 @@ export default function SettingsPage({
 }) {
   const [tab, setTab] = useState<SettingsTab>(() => new URLSearchParams(window.location.search).get('google') === 'connected' ? 'google' : 'profile')
 
+  const sections: {id:SettingsTab;label:string}[] = [
+    {id:'profile',label:'הפרופיל שלי'}, {id:'display',label:'תצוגה'}, {id:'google',label:'Google Workspace'},
+    ...(canViewOrganization?[{id:'organization' as const,label:'חברה'}]:[]),
+    ...(isDeveloper?[{id:'system' as const,label:'הגדרות מערכת'}]:[]),
+  ]
   return <div className="settings-layout">
-    <aside className="settings-nav card" role="tablist" aria-label="הגדרות">
-      <button type="button" role="tab" aria-selected={tab === 'profile'} className={tab === 'profile' ? 'active' : ''} onClick={() => setTab('profile')}>הפרופיל שלי</button>
-      <button type="button" role="tab" aria-selected={tab === 'display'} className={tab === 'display' ? 'active' : ''} onClick={() => setTab('display')}>תצוגה</button>
-      <button type="button" role="tab" aria-selected={tab === 'google'} className={tab === 'google' ? 'active' : ''} onClick={() => setTab('google')}>Google Workspace</button>
-      {canViewOrganization && <button type="button" role="tab" aria-selected={tab === 'organization'} className={tab === 'organization' ? 'active' : ''} onClick={() => setTab('organization')}>חברה</button>}
-      {isDeveloper && <button type="button" role="tab" aria-selected={tab === 'system'} className={tab === 'system' ? 'active' : ''} onClick={() => setTab('system')}>הגדרות מערכת</button>}
+    <aside className="settings-nav card ui-responsive-nav-tabs" role="tablist" aria-label="הגדרות">
+      {sections.map(section=><button type="button" role="tab" key={section.id} aria-selected={tab===section.id} className={tab===section.id?'active':''} onClick={()=>setTab(section.id)}>{section.label}</button>)}
     </aside>
+    <label className="ui-responsive-nav-select settings-mobile-navigation">מעבר בהגדרות<select aria-label="מעבר בהגדרות" value={tab} onChange={event=>setTab(event.target.value as SettingsTab)}>{sections.map(section=><option key={section.id} value={section.id}>{section.label}</option>)}</select></label>
     <main>
       {tab === 'profile' && <PersonalSettings user={user} onUserUpdated={onUserUpdated} />}
       {tab === 'display' && <DisplaySettings workspace={workspace} setWorkspace={setWorkspace} canViewTasks={canViewTasks} canEditTasks={canEditTasks} canCreateTasks={canCreateTasks} canDeleteTasks={canDeleteTasks} />}
