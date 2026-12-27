@@ -855,6 +855,7 @@ try {
     assert.equal(await compose.count(), 0)
   }, '', 'inbox')
   await scenario('release customer name search filters projects and resets', async page => {
+    await page.locator('.project-advanced-filters > summary').click()
     const search = page.getByLabel('חיפוש פרויקטים לפי שם לקוח', { exact: true })
     const name = 'לקוח בדיקה'
     await search.fill(name.slice(0, 3))

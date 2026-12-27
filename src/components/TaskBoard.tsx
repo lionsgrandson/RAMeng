@@ -1,3 +1,4 @@
+import FilterDisclosure from './FilterDisclosure'
 import TaskTemplates from './TaskTemplates'
 import TaskColorSelect, {useTaskColors} from './TaskColorSelect'
 import {taskColor as resolveTaskColor} from '../lib/taskColors'
@@ -193,7 +194,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
     setAddressFilter('')
     setView(isCompleted(target) ? 'archive' : 'active')
     const timer = window.setTimeout(() => {
-      document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(focusTaskId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
+      document.querySelector<HTMLElement>(window.matchMedia('(max-width:600px)').matches ? '.task-mobile-focus' : `[data-task-id="${CSS.escape(focusTaskId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' })
     }, 60)
     return () => window.clearTimeout(timer)
   }, [focusTaskId, workspace.tasks])
@@ -338,6 +339,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
   const defaultProjectId = selectedParent?.projectId || projectId || (projectFilter !== 'הכל' && projectFilter !== '__none__' ? projectFilter : '')
 
   return <div className="task-board-wrap">
+    {focusTaskId && (() => { const task = workspace.tasks.find(item => item.id === focusTaskId); return task && <section className="card task-mobile-focus" aria-label="המשימה שנבחרה"><h2>{task.title}</h2><p>{workspace.projects.find(project => project.id === task.projectId)?.name} · {task.dueDate ? dateLabel(task.dueDate) : 'ללא יעד'}</p><label>סטטוס המשימה שנבחרה<select aria-label="סטטוס המשימה שנבחרה" disabled={!canStatus} value={task.status} onChange={event => updateTaskStatus(task.id,event.target.value)}>{workspace.taskStatuses.map(status => <option key={status}>{status}</option>)}</select></label>{task.description && <p>{task.description}</p>}</section> })()}
     <div className="page-action-row"><button type="button" className="secondary" onClick={()=>setTableSettings(true)}><Settings2/> התאמת טבלת משימות</button></div>
     {tableSettings&&<Modal title="התאמת טבלת משימות" wide onClose={()=>setTableSettings(false)}><DisplaySettings workspace={workspace} setWorkspace={setWorkspace} canViewTasks={taskPermissions.view} canEditTasks={canUpdate} canCreateTasks={canCreate} canDeleteTasks={canDelete}/></Modal>}
     {attentionOnly && <div className="attention-filter-banner" role="status"><strong>מציג רק נושאים שדורשים טיפול</strong>{onClearAttention && <button type="button" className="secondary" onClick={onClearAttention}>הצגת כל המשימות</button>}</div>}
@@ -373,7 +375,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
           <button type="submit" className="primary">יצירת טיוטה ופתיחת הדוח</button></div>
       </form>
     </Modal>}
-    <div className="toolbar board-toolbar">
+    <FilterDisclosure><div className="toolbar board-toolbar">
       <label className="task-filter-field"><span>מקצוע</span><CreatableSelect label="מקצוע" ariaLabel="סינון משימות לפי מקצוע" value={categoryFilter} onValueChange={setCategoryFilter} emptyOption={{value:"",label:"כל המקצועות"}} options={workspace.categories.map(category=>({value:category.id,label:category.name}))} onCreate={canCreate && canUpdate ? name=>{const id=uid("category");setWorkspace(current=>createProfession(current,name,id));return id} : undefined} /></label>
 
       <label className="task-filter-field toolbar-grow"><span>חיפוש</span><input className="search-input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="משימה, פרויקט, כתובת, אחראי או מייל" aria-label="חיפוש משימות" /></label>
@@ -393,6 +395,7 @@ export default function TaskBoard({ canUploadFiles = false, canInviteExternal = 
 
     </div>
 
+    </FilterDisclosure>
     {scheduleError && <div className="error-banner" role="alert">{scheduleError}</div>}
     <details className="card"><summary>סינון לפי עמודות מוצגות</summary><div className="toolbar">{visibleColumns.filter(column => !column.key.startsWith('__')).map(column => <label key={column.key}>{column.label}<input aria-label={`סינון עמודה ${column.label}`} value={columnFilters[column.key] || ''} onChange={event => setColumnFilters(current => ({ ...current, [column.key]: event.target.value }))} /></label>)}</div></details>
     <div className="toolbar task-scroll-controls" aria-label="ניווט אופקי בטבלה"><button type="button" className="secondary" onClick={() => tableRef.current?.scrollBy({ left: 400, behavior: 'smooth' })}>גלילה ימינה →</button><button type="button" className="secondary" onClick={() => tableRef.current?.scrollBy({ left: -400, behavior: 'smooth' })}>← גלילה שמאלה</button>{onEmail && <label>פתיחת מייל למשימה<select aria-label="פתיחת מייל למשימה" value="" onChange={event => { const task = rows.find(row => row.task.id === event.target.value)?.task; if (task) onEmail(task) }}><option value="">בחירת משימה</option>{rows.map(({ task }) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>}</div>
