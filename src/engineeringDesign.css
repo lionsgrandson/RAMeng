@@ -1,7 +1,8 @@
 /* Review design: screen-only. Approved report/print styles remain independent. */
 @media screen {
   .app-shell, .app-shell *, .project-workspace, .project-workspace * { font-family:"Segoe UI",Tahoma,Arial,sans-serif!important; }
-  .sidebar .brand, .sidebar .ram-logo-shell { background:#fff!important; border-radius:8px; }
+  .sidebar .brand, .sidebar .ram-logo-shell { background:#17324d!important; border-radius:8px; }
+  .sidebar .ram-logo-shell img { background:transparent!important; }
   .sidebar .ram-logo-shell { padding:8px!important; }
   .compact-dashboard>section:has(.attention-list) { grid-column:1; grid-row:1/span 2; }
   .compact-dashboard>.dashboard-agenda { grid-column:2; grid-row:1; }
@@ -16,8 +17,8 @@
   .project-workspace .project-tabs button[aria-selected=true], .project-workspace .project-tabs button[aria-selected=true]>span { color:#fff!important; background:#17579a!important; }
   .attention-list .attention-item strong { font-size:16px!important; }
   .attention-list .attention-item small { font-size:13px!important; line-height:1.6; }
-  .sidebar .brand { background:#fff; border-radius:8px; padding:12px 8px; }
-  .sidebar .brand img { background:#fff; }
+  .sidebar .brand { background:#17324d!important; border-radius:8px; padding:12px 8px; }
+  .sidebar .brand img { background:transparent!important; }
   .compact-project-filters { display:flex!important; flex-wrap:wrap; align-items:end; }
   .compact-project-filters>.project-filter-field { flex:1 1 220px; }
   .compact-project-filters>.project-filter-actions { margin-inline-start:auto; }
