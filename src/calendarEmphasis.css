@@ -126,8 +126,8 @@
 
 .calendar-page .month-day.outside{
   background:#f3f4f3;
-  color:#8a938d;
-  opacity:.72;
+  color:#526474;
+  opacity:1;
 }
 
 .calendar-page .month-day.selected{

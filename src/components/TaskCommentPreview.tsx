@@ -9,7 +9,9 @@ export default function TaskCommentPreview({ orgId, taskId, workspace, onOpen }:
   useEffect(() => {
     if (!element.current) return
     const observer = new IntersectionObserver(entries => setVisible(entries.some(entry => entry.isIntersecting)))
-    observer.observe(element.current); return () => observer.disconnect()
+    // The empty preview may sit just below a clipped table viewport. Observe
+    // the visible title block so a row can load its first comment.
+    observer.observe(element.current.parentElement || element.current); return () => observer.disconnect()
   }, [])
   useEffect(() => {
     if (!visible) return

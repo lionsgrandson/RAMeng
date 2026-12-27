@@ -1,3 +1,4 @@
+import BoundedSelect from './BoundedSelect'
 import TaskColorSelect, {useTaskColors} from './TaskColorSelect'
 import {taskColor as resolveTaskColor} from '../lib/taskColors'
 import InternalAssigneeSelect from './InternalAssigneeSelect'
@@ -125,7 +126,7 @@ function ClientDirectory({ workspace, setWorkspace, onSelectClient, canEditConta
       <label className="client-filter-field"><span>תגית</span><BusinessSelect family="contact_tag" label="סינון תגית" value={tagFilter} onValueChange={setTagFilter} legacy={availableTags} emptyOption={{value:"הכל",label:"הכל"}} /></label>
       <label className="client-filter-field"><span>תפקיד</span><BusinessSelect family="contact_role" label="סינון תפקיד" value={roleFilter} onValueChange={setRoleFilter} legacy={contactOptions(workspace.contacts, 'role')} emptyOption={{value:"הכל",label:"הכל"}} /></label>
       <label className="client-filter-field"><span>סוג חברה</span><BusinessSelect family="company_type" label="סינון סוג חברה" value={companyTypeFilter} onValueChange={setCompanyTypeFilter} legacy={contactOptions(workspace.contacts, 'companyType')} emptyOption={{value:"הכל",label:"הכל"}} /></label>
-      <label className="client-filter-field"><span>פרויקט</span><select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option><option value="__none__">ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</select></label>
+      <label className="client-filter-field"><span>פרויקט</span><BoundedSelect aria-label="פרויקט" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option><option value="__none__">ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</BoundedSelect></label>
       <label className="client-filter-field"><span>נוצר מתאריך</span><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>
       <label className="client-filter-field"><span>נוצר עד תאריך</span><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></label>
       <button type="button" className="secondary compact-filter-clear" onClick={() => { setQuery(''); setStatusFilter('הכל'); setTagFilter('הכל'); setRoleFilter('הכל'); setCompanyTypeFilter('הכל'); setProjectFilter('הכל'); setDateFrom(''); setDateTo('') }}>ניקוי סינון</button>
@@ -137,9 +138,10 @@ function ClientDirectory({ workspace, setWorkspace, onSelectClient, canEditConta
       <Field label="חברה"><input name="company" /></Field>
       <Field label="טלפון"><input name="phone" type="tel" autoComplete="tel" /></Field>
       <Field label="מייל"><input name="email" type="email" autoComplete="email" /></Field>
-      <ContactFields contacts={workspace.contacts} /><Field label="סטטוס"><BusinessSelect family="contact_status" label="סטטוס לקוח" name="status" defaultValue="ליד" legacy={contactStatuses(workspace)} /></Field>
+      <details className="ui-form-section"><summary>פרטים נוספים (אופציונלי)</summary><div className="form-grid"><ContactFields contacts={workspace.contacts} /><Field label="סטטוס"><BusinessSelect family="contact_status" label="סטטוס לקוח" name="status" defaultValue="ליד" legacy={contactStatuses(workspace)} /></Field>
       <ContactTags contacts={workspace.contacts} />
       <Field label="הערות"><textarea name="notes" rows={4} /></Field>
+      </div></details>
       <div className="form-actions"><button className="secondary" type="button" onClick={() => setAdding(false)}>ביטול</button><button className="primary">שמירה</button></div>
     </form></Modal>}
   </section>

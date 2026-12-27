@@ -1,3 +1,4 @@
+import BoundedSelect from './BoundedSelect'
 import { useContext, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Modal } from './common'
@@ -84,7 +85,7 @@ export default function CreatableSelect({
   }
 
   return <>
-    <select
+    <BoundedSelect
       ref={selectRef}
       name={name} className={className} aria-label={ariaLabel || label}
       value={selected} disabled={disabled} required={required}
@@ -96,7 +97,7 @@ export default function CreatableSelect({
       {choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       {selected && !hasSelected && <option value={selected}>{optimistic?.value === selected ? optimistic.label : missingLabel || selected}</option>}
       {onCreate && !disabled && <option value={ADD_NEW}>+ הוספת פריט חדש</option>}
-    </select>
+    </BoundedSelect>
     {creating && onCreate && createPortal(
       <Modal title={`הוספת ${label}`} onClose={() => { if (!busyRef.current) { setCreating(false); setDraft(''); setError(''); pending.current = null } }}>
         <form className="form-grid" onSubmit={save} dir="rtl">

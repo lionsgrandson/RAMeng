@@ -1,5 +1,6 @@
 import { confirmTitleEdits, readTitleEdits, recordTitleEdits, storeTitleEdits, type TitleEdit } from './lib/taskTitleRecovery'
 import { taskSaveErrorMessage } from './lib/taskSaveError'
+import BoundedSelect from './components/BoundedSelect'
 import {useUnreadMail} from './lib/useUnreadMail'
 import BusinessSelect, { BusinessOptionsProvider } from './components/BusinessSelect'
 import { flushPendingReports, reportClientError, setErrorReportingContext } from './lib/errorReporting'
@@ -791,7 +792,7 @@ function FinancialReports({ workspace, onContact }: { workspace: Workspace; onCo
       <label className="list-filter-field filter-grow"><span>חיפוש</span><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="מספר, כותרת, לקוח, פרויקט או כתובת" /></label>
       <label className="list-filter-field"><span>סטטוס</span><BusinessSelect family="quote_status" label="סינון לפי סטטוס חיוב" value={statusFilter} onValueChange={setStatusFilter} legacy={workspace.quotes.map(quote=>quote.status)} emptyOption={{value:"הכל",label:"כל הסטטוסים"}} allowCreate={false} /></label>
       <label className="list-filter-field"><span>לקוח</span><select value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}><option value="הכל">כל הלקוחות</option><option value="__none__">ללא לקוח</option>{workspace.contacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}</select></label>
-      <label className="list-filter-field"><span>פרויקט</span><select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option><option value="__none__">ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</select></label>
+      <label className="list-filter-field"><span>פרויקט</span><BoundedSelect aria-label="פרויקט" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option><option value="__none__">ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</BoundedSelect></label>
       <label className="list-filter-field"><span>תשלום</span><select value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)}><option>הכל</option><option>שולם</option><option>חלקי</option><option>לא שולם</option></select></label>
       <label className="list-filter-field"><span>תאריך לפי</span><select value={dateField} onChange={(e) => setDateField(e.target.value as 'issued' | 'due')}><option value="issued">תאריך הפקה</option><option value="due">תאריך יעד</option></select></label>
       <label className="list-filter-field"><span>מתאריך</span><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>

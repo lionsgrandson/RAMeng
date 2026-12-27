@@ -67,7 +67,7 @@ export function PdfReaderButton({ file }: { file: FileRecord }) {
   }}>{busy ? 'מכין PDF...' : desktop ? 'פתיחה בעורך PDF' : 'הורדת PDF לעריכה'}</button>{notice && <small role="status">{notice}</small>}</div>
 }
 
-export function Modal({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
+export function Modal({ title, children, onClose, wide = false,variant='dialog' }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean;variant?:'dialog'|'actions' }) {
   const titleId = useId()
   const dialogRef = useRef<HTMLElement>(null)
   // Capture before React applies autoFocus inside the newly mounted dialog.
@@ -78,6 +78,15 @@ export function Modal({ title, children, onClose, wide = false }: { title: strin
   useEffect(() => {
     const previous = returnFocusRef.current
     const unlockScroll = lockPageScroll()
+    const backdrop = dialogRef.current?.parentElement
+    const viewport = window.visualViewport
+    const updateViewport = () => {
+      if (!backdrop || !viewport) return
+      for (const [key,value] of Object.entries({top:viewport.offsetTop,left:viewport.offsetLeft,width:viewport.width,height:viewport.height})) backdrop.style.setProperty(`--dialog-${key}`,`${value}px`)
+    }
+    updateViewport()
+    viewport?.addEventListener('resize',updateViewport)
+    viewport?.addEventListener('scroll',updateViewport)
     const onKeyDown = (event: KeyboardEvent) => {
       // Inline creation uses stacked modal portals. Only the uppermost dialog
       // may intercept Escape or trap focus, otherwise cancelling a dropdown
@@ -104,13 +113,15 @@ export function Modal({ title, children, onClose, wide = false }: { title: strin
     return () => {
       window.clearTimeout(focusTimer)
       document.removeEventListener('keydown', onKeyDown)
+      viewport?.removeEventListener('resize',updateViewport)
+      viewport?.removeEventListener('scroll',updateViewport)
       unlockScroll()
       previous?.focus()
     }
   }, [])
 
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <section ref={dialogRef} className={`modal-card ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+  return <div className={`modal-backdrop ui-dialog-backdrop ${variant==='actions'?'action-sheet-backdrop':''}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section ref={dialogRef} className={`modal-card ui-dialog ${wide ? 'wide' : ''} ${variant==='actions'?'action-sheet':''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <header><h2 id={titleId}>{title}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="סגירה"><X /></button></header>
       <div className="modal-content">{children}</div>
     </section>
