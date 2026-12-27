@@ -142,7 +142,7 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
       </button>
     })}{!filteredProjects.length && <div className="card project-empty"><EmptyState title={workspace.projects.length ? 'לא נמצאו פרויקטים' : 'אין פרויקטים'} text={workspace.projects.length ? 'שנו את החיפוש או מסנני הכתובת והסטטוס.' : 'כל פרויקט מרכז משימות, מיילים, פגישות, דוחות, תמונות ומסמכים.'} action={!workspace.projects.length && canEdit ? <button className="primary" onClick={() => setAdding(true)}><Plus /> יצירת פרויקט ראשון</button> : undefined} /></div>}</div>
 
-    {canEdit && adding && <Modal title="פרויקט חדש" onClose={() => setAdding(false)} wide><form className="form-grid two-col" onSubmit={submit}>
+    {canEdit && adding && <Modal title="פרויקט חדש" onClose={() => setAdding(false)} wide><form className="form-grid two-col workflow-form" onSubmit={submit}><p className="full form-intro">התחילו בשם ובכתובת האתר. אפשר להגדיר תבניות ומסמכים גם בהמשך.</p>
       <Field label="שם הפרויקט"><input name="name" required /></Field>
       <Field label="כתובת *" hint="שדה חובה — אפשר להזין כתובת מלאה או לבחור הצעה"><AddressAutocomplete name="address" required existingAddresses={workspace.projects.map((item) => item.address)} placeholder="רחוב, מספר, עיר" /></Field>
       <Field label="סטטוס"><BusinessSelect family="project_status" label="סטטוס פרויקט" name="status" defaultValue="בתכנון" legacy={projectStatuses(workspace)} /></Field>
@@ -150,12 +150,12 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
       <Field label="תאריך התחלה"><input name="startDate" type="date" /></Field>
       <Field label="יעד"><input name="targetDate" type="date" /></Field>
       <div className="field client-picker-field full"><span>לקוחות</span><ClientMultiPicker contacts={workspace.contacts} name="clientIds" onCreateContact={canCreateContacts ? (name, email) => { const id = uid('contact'); setWorkspace(current => ({ ...current, contacts: [...current.contacts, { id, name, email, status: 'פעיל', tags: [], createdAt: nowIso() }] })); return id } : undefined} /><small>אפשר לחפש ולבחור מספר לקוחות</small></div>
-      <Field label="תבנית סיכום פגישה"><textarea name="meetingTemplate" rows={4} /></Field>
+<details className="workflow-advanced full"><summary>תבניות, סוגי דוחות ופרטים נוספים</summary><div className="form-grid two-col">      <Field label="תבנית סיכום פגישה"><textarea name="meetingTemplate" rows={4} /></Field>
       <Field label="תבנית דוח ברירת מחדל"><LinkedRecordSelect family="report_template" label="תבנית דוח" ariaLabel="תבנית דוח ברירת מחדל" workspace={workspace} setWorkspace={setWorkspace} name="reportTemplateId" emptyOption={{value:"",label:"ברירת המחדל של הארגון"}} /></Field>
       <ProjectReportTypes templates={workspace.reportTemplates} value={reportTemplateIds} onChange={setReportTemplateIds} />
       <DocumentColumns value={meetingColumns} defaults={meetingColumnDefaults} onChange={setMeetingColumns} />
-      <Field label="הערות"><textarea name="notes" rows={4} /></Field>
-      <div className="form-actions full"><button className="primary">יצירת פרויקט</button></div>
+      <Field label="הערות"><textarea name="notes" rows={4} /></Field></div></details>
+      <div className="form-actions full"><button type="button" className="secondary" onClick={()=>setAdding(false)}>ביטול</button><button className="primary">יצירת פרויקט</button></div>
     </form></Modal>}
   </>
 }
