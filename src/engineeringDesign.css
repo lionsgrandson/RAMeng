@@ -1,0 +1,131 @@
+/* Review design: screen-only. Approved report/print styles remain independent. */
+@media screen {
+  :root { --brand:#1765b0; --brand-dark:#17324d; --brand-soft:#e7f1fc; --ink:#172b3a; --muted:#526474; --line:#d7dfe7; --surface:#fff; --surface-2:#f5f7fa; --warn:#8a5200; --warn-soft:#fff1d6; --bad:#a5252c; --bad-soft:#fdebec; --good:#176b45; --good-soft:#e7f5ed; --shadow:0 2px 8px #17324d08; }
+  html, body { background:#f5f7fa; color:var(--ink); }
+  body { line-height:1.5; font-family:Arial,"Noto Sans Hebrew",sans-serif; }
+  :root { --app-sidebar:224px; }
+  .compact-dashboard > section { min-width:0; }
+  .project-health-list .project-health { width:100%; min-width:0; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
+  .project-health-list .project-health-main { min-width:0; }
+  .project-health-list .project-progress-cell { display:none; }
+  .metric.card { background:#fff; }
+  .sidebar { width:224px; background:#17324d; padding:24px 12px 16px; box-shadow:none; }
+  .main { margin-right:224px; }
+  .sidebar nav button { min-height:44px; border-radius:6px; color:#e0e9f2; }
+  .sidebar nav button.active { background:#284b6b; box-shadow:inset -3px 0 #8bc6ff; }
+  .sidebar nav button:hover { background:#234562; }
+  .sidebar .nav-label, .sidebar .profile small, .sidebar .brand span { color:#b9cbdc; }
+  .topbar { background:#fff; backdrop-filter:none; padding-inline:28px; }
+  .page-wrap { padding:28px 28px 64px; max-width:1600px; }
+  .page-heading { margin-bottom:24px; }
+  .page-heading h1 { font-size:28px; letter-spacing:-.5px; color:#17324d; }
+  h2, .card-head h2 { font-size:19px; color:#17324d; }
+  .card { border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow); background:#fff; }
+  .card-head { padding:18px 20px; border-bottom:1px solid var(--line); }
+  .card-body { padding:16px 20px; }
+  .primary { background:#1765b0; border-color:#1765b0; color:white; box-shadow:none; min-height:44px; border-radius:7px; }
+  .primary:hover { background:#124f8c; }
+  .secondary { background:white; border-color:#bdcad6; color:#17324d; min-height:40px; border-radius:7px; box-shadow:none; }
+  input, select, textarea { border-color:#bdcad6; border-radius:7px; min-height:42px; background:#fff; }
+  input[type=checkbox], input[type=radio] { min-height:0; accent-color:#1765b0; }
+  :is(button,a,input,select,textarea,summary):focus-visible { outline:3px solid #1765b0; outline-offset:3px; }
+  .global-search { background:#f5f7fa; border-color:var(--line); border-radius:7px; }
+  .text-button, .context-links button { color:#17579a; }
+  .metric-grid { gap:16px; }
+  .metric.card { box-shadow:none; border-top:3px solid #d7dfe7; min-height:108px; }
+  .metric strong { color:#17324d; font-size:30px; }
+  .metric small { color:#526474; font-size:14px; }
+  .metric-icon { border-radius:8px; }
+  .dashboard-grid { gap:24px; }
+  .compact-dashboard > section:has(.attention-list) { order:-1; }
+  .attention-item, .project-health { min-height:64px; border-bottom:1px solid #e7edf3; border-radius:0; padding-block:12px; }
+  .attention-item strong, .project-health strong { font-size:15px; }
+  .attention-item small, .project-health span { color:#526474; }
+  .data-table { font-size:14px; }
+  .data-table th { background:#f5f7fa; color:#526474; font-size:13px; font-weight:600; padding-block:12px; }
+  .data-table td { padding-block:12px; border-color:#e7edf3; }
+  .data-table tbody tr:hover { background:#f2f7fc; }
+  .task-table .cell-input { min-height:36px; }
+  .chip.good, .project-status-badge.good { background:#e7f5ed; color:#176b45; }
+  .chip.bad, .project-status-badge.bad { background:#fdebec; color:#a5252c; }
+  .chip.warn { background:#fff1d6; color:#8a5200; }
+  .chip.brand, .project-status-badge.brand { background:#e7f1fc; color:#17579a; }
+  .project-list-heading, .project-card-grid .project-card { display:grid; grid-template-columns:minmax(180px,2fr) minmax(100px,1fr) minmax(100px,1fr) minmax(100px,1fr) minmax(100px,1fr); gap:16px; align-items:center; text-align:start; }
+  .project-list-heading { padding:12px 20px; color:#526474; font-size:13px; background:#edf1f6; border:1px solid var(--line); border-radius:8px 8px 0 0; }
+  .project-card-grid { display:flex; flex-direction:column; gap:0; }
+  .project-card-grid .project-card { width:100%; padding:16px 20px; border-radius:0; border-top:0; box-shadow:none; transform:none; background:white; }
+  .project-card-grid .project-card:last-child { border-radius:0 0 8px 8px; }
+  .project-card-grid .project-card:hover { background:#f2f7fc; transform:none; }
+  .project-card-grid .project-card h2 { margin:0; font-size:16px; }
+  .project-card-grid .project-card-address { font-size:13px; margin:4px 0 0; font-weight:400; color:#526474; }
+  .project-list-name, .project-list-value { min-width:0; overflow-wrap:anywhere; }
+  .project-list-value small { display:none; }
+  .project-list-name .address-required-warning { font-size:12px; }
+  /* Replace legacy high-specificity gallery rules only within the project list. */
+  .project-card-grid .project-card { display:grid!important; min-height:76px; padding:16px 20px!important; }
+  .project-card-grid .project-card:hover { transform:none!important; box-shadow:none!important; }
+  .project-card-grid .project-card h2 { font-size:16px!important; color:#17324d!important; font-weight:700!important; }
+  .project-card-grid .project-card-address { margin:4px 0 0!important; min-height:0; font-size:13px!important; color:#526474!important; font-weight:400!important; }
+  .project-card-grid .project-status-badge { font-size:12px!important; }
+  .project-filter-field>span, .task-filter-field>span { font-size:13px!important; font-weight:600!important; }
+  .project-filter-field input, .project-filter-field select, .task-filter-field input, .task-filter-field select { font-size:14px!important; min-height:42px!important; }
+  .sidebar nav button.active { background:#284b6b!important; color:#fff!important; }
+  .sidebar nav button { font-size:14px; }
+  .sidebar nav button.active { box-shadow:inset -3px 0 #8bc6ff!important; border-color:transparent!important; }
+  .sidebar nav button.active span, .sidebar nav button.active svg { color:#fff!important; }
+  .main button { font-family:Arial,"Noto Sans Hebrew",sans-serif; }
+  .main :is(.primary,.secondary,.text-button) { font-size:14px!important; }
+  .main :is(.field>span,.inline-control-label>span,.filter-count) { font-size:12px!important; }
+  .page-heading h1, .card-head h2, .project-list-name h2 { font-family:Arial,"Noto Sans Hebrew",sans-serif; }
+  .projects-filter-grid { gap:12px; }
+  .project-filter-field > span, .task-filter-field > span { color:#526474; }
+  .project-tabs { border-bottom:1px solid var(--line); background:#fff; padding:8px; gap:4px; }
+  .project-tabs button { border-radius:6px; min-height:44px; }
+  .project-tabs button.active { background:#e7f1fc; color:#17579a; }
+  .file-icon, .calendar-date { background:#e7f1fc; color:#17579a; }
+  .linked-file-row { border-color:#e7edf3; padding-block:16px; }
+  .document-columns summary, .meeting-preview summary, .meeting-task-picker, .project-folder-shortcuts { background:#f5f7fa; color:#17324d; border-color:var(--line); }
+  .mailbox .mailbox-row.read { background:#f3f6fa; }
+  .mailbox .mailbox-row.unread { background:#fff; border-inline-start-color:#1765b0; }
+  .modal { border-radius:12px; box-shadow:0 16px 64px #17324d29; }
+  .empty-state { padding:36px 20px; color:#526474; }
+  .error-banner { background:#fdebec; color:#a5252c; border-color:#edbbc0; }
+  .success-banner { background:#e7f5ed; color:#176b45; }
+  .info-banner { background:#e7f1fc; color:#17579a; }
+  bdi, input[type=email], input[type=tel] { unicode-bidi:isolate; }
+  @media (max-width:1100px) {
+    .project-list-heading, .project-card-grid .project-card { grid-template-columns:minmax(160px,2fr) repeat(4,minmax(70px,1fr)); gap:10px; }
+    .page-wrap { padding-inline:20px; }
+  }
+  @media (max-width:900px) {
+    .main { margin-right:0; }
+    .sidebar { width:224px; }
+    .page-wrap { padding:20px 16px 80px; }
+    .topbar { padding-inline:16px; }
+    .project-list-heading { display:none; }
+    .project-card-grid { gap:12px; }
+    .project-card-grid .project-card, .project-card-grid .project-card:last-child { grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:10px; gap:14px; padding:16px; }
+    .project-list-name { grid-column:1/-1; }
+    .project-list-value small { display:block; font-size:12px; color:#526474; margin-bottom:4px; }
+  }
+  @media (max-width:600px) {
+    .page-heading h1 { font-size:24px; }
+    .page-heading { gap:12px; }
+    .metric-grid { gap:12px; }
+    .metric.card { padding:14px; min-height:100px; }
+    .metric strong { font-size:26px; }
+    .dashboard-grid { display:flex; flex-direction:column; }
+    input, select, textarea { font-size:16px; }
+    .project-filter-field input, .project-filter-field select, .task-filter-field input, .task-filter-field select { font-size:16px!important; min-height:44px!important; }
+    .main :is(input,select,textarea) { font-size:16px!important; }
+    .main :is(.primary,.secondary,.icon-btn) { min-height:44px!important; }
+    .primary { min-height:48px; }
+    .secondary, .icon-btn, .text-button { min-height:44px; }
+    .card-head { padding:16px; flex-wrap:wrap; }
+    .card-body { padding:16px; }
+    .projects-filter-grid { grid-template-columns:1fr; }
+    .modal { max-width:100%; border-radius:10px; }
+    .project-tabs { flex-wrap:wrap; }
+    .attention-item strong { white-space:normal; overflow-wrap:anywhere; }
+  }
+}

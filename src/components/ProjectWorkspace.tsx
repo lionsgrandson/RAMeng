@@ -125,18 +125,20 @@ export function ProjectsPage({ workspace, setWorkspace, onOpen, startCreating = 
       </div>
     </div>
 
+    {!!filteredProjects.length && <div className="project-list-heading" aria-hidden="true"><span>פרויקט / כתובת</span><span>סטטוס</span><span>מנהל פרויקט</span><span>משימות פתוחות</span><span>תאריך יעד</span></div>}
     <div className="project-card-grid">{filteredProjects.map((project) => {
       const open = workspace.tasks.filter((task) => task.projectId === project.id && !['בוצע', 'סגור'].includes(task.status)).length
-      const reports = workspace.reports.filter((report) => report.projectId === project.id).length
       const missingAddress = !project.address?.trim()
       return <button className={`project-card card ${missingAddress ? 'missing-address' : ''}`} key={project.id} onClick={() => onOpen(project.id)}>
-        <div className="project-card-top"><span className="project-card-icon"><FolderKanban /></span><span className={`project-status-badge ${project.status === 'בביצוע' ? 'good' : project.status === 'מוקפא' ? 'bad' : 'brand'}`}>{project.status}</span></div>
-        <span className="project-site-label">פרויקט</span>
+        <div className="project-list-name">
         <h2>{project.name || 'פרויקט בנייה'}</h2>
         <p className={`project-card-address ${project.address && !hasHebrew(project.address) ? 'needs-hebrew' : ''}`}>{projectAddressDisplay(project.address)}</p>
         {missingAddress && <span className="address-required-warning">יש לעדכן כתובת לפני המשך ניהול הפרויקט</span>}
-        <div className="progress"><i style={{ width: `${project.progress}%` }} /></div>
-        <div className="project-card-stats"><span><b>{project.progress}%</b> התקדמות</span><span><b>{open}</b> משימות פתוחות</span><span><b>{reports}</b> דוחות</span></div>
+        </div>
+        <div className="project-list-value"><small>סטטוס</small><span className={`project-status-badge ${project.status === 'בביצוע' ? 'good' : project.status === 'מוקפא' ? 'bad' : 'brand'}`}>{project.status}</span></div>
+        <div className="project-list-value"><small>מנהל פרויקט</small>{workspace.team.find(member => member.id === project.managerId)?.name || 'לא משויך'}</div>
+        <div className="project-list-value"><small>משימות פתוחות</small><b>{open}</b></div>
+        <div className="project-list-value"><small>תאריך יעד</small>{project.targetDate ? dateLabel(project.targetDate) : 'ללא יעד'}</div>
       </button>
     })}{!filteredProjects.length && <div className="card project-empty"><EmptyState title={workspace.projects.length ? 'לא נמצאו פרויקטים' : 'אין פרויקטים'} text={workspace.projects.length ? 'שנו את החיפוש או מסנני הכתובת והסטטוס.' : 'כל פרויקט מרכז משימות, מיילים, פגישות, דוחות, תמונות ומסמכים.'} action={!workspace.projects.length && canEdit ? <button className="primary" onClick={() => setAdding(true)}><Plus /> יצירת פרויקט ראשון</button> : undefined} /></div>}</div>
 
