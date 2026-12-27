@@ -1,3 +1,5 @@
+import FilterDisclosure from './FilterDisclosure'
+import BoundedSelect from './BoundedSelect'
 import LinkedRecordSelect from './LinkedRecordSelect'
 import BusinessSelect from './BusinessSelect'
 import DocumentColumns from './DocumentColumns'
@@ -92,13 +94,13 @@ export default function ReportsPage({ workspace, setWorkspace, orgId, projectId,
     {projectId && workspace.projects.find(project => project.id === projectId)?.reportTemplateIds?.length ? <p className="info-banner">סוגי דוחות לפרויקט: {workspace.reportTemplates.filter(template => workspace.projects.find(project => project.id === projectId)?.reportTemplateIds?.includes(template.id)).map(template => template.name).join(' · ')}</p> : null}
     <div className="list-filter-panel card report-filter-panel">
       <label className="list-filter-field filter-grow"><span>חיפוש</span><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="כותרת, כתובת, פרויקט או מפקח" /></label>
-      {!projectId && <label className="list-filter-field"><span>פרויקט</span><select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</select></label>}
-      <label className="list-filter-field"><span>מפקח</span><select value={inspectorFilter} onChange={(e) => setInspectorFilter(e.target.value)}><option value="הכל">כל המפקחים</option>{inspectors.map((inspector) => <option key={inspector}>{inspector}</option>)}</select></label>
-      <label className="list-filter-field"><span>מצב</span><select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}><option>הכל</option><option>פתוחים</option><option>סגורים</option></select></label>
+      <FilterDisclosure label={`מסננים נוספים (${[projectFilter !== 'הכל',inspectorFilter !== 'הכל',stateFilter !== 'הכל',!!dateFrom,!!dateTo].filter(Boolean).length})`} className="ui-list-filters" initiallyOpen><div className="ui-filter-grid">{!projectId && <label className="list-filter-field"><span>פרויקט</span><BoundedSelect aria-label="פרויקט" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</BoundedSelect></label>}
+      <label className="list-filter-field"><span>מפקח</span><select aria-label="מפקח" value={inspectorFilter} onChange={(e) => setInspectorFilter(e.target.value)}><option value="הכל">כל המפקחים</option>{inspectors.map((inspector) => <option key={inspector}>{inspector}</option>)}</select></label>
+      <label className="list-filter-field"><span>מצב</span><select aria-label="מצב" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}><option>הכל</option><option>פתוחים</option><option>סגורים</option></select></label>
       <label className="list-filter-field"><span>מתאריך</span><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>
       <label className="list-filter-field"><span>עד תאריך</span><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></label>
       <button type="button" className="secondary compact-filter-clear" onClick={() => { setSearch(''); setProjectFilter('הכל'); setInspectorFilter('הכל'); setStateFilter('הכל'); setDateFrom(''); setDateTo('') }}>ניקוי סינון</button>
-      <span className="filter-count">{reports.length} מתוך {baseReports.length} דוחות</span>
+      </div></FilterDisclosure><span className="filter-count">{reports.length} מתוך {baseReports.length} דוחות</span>
       {canCreate && <button type="button" className="primary" onClick={() => setCreating(true)}><Plus /> דוח חדש</button>}
     </div>
     <section className="card">

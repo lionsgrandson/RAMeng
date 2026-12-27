@@ -14,7 +14,7 @@ const browser = await chromium.launch({headless:true})
 await mkdir('artifacts/design-review',{recursive:true})
 const results=[]
 try {
-  for (const width of [360,390,430,768,1440]) {
+  for (const width of [320,360,390,430,768,1440]) {
     const context=await browser.newContext({viewport:{width,height:1000}})
     await context.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4220'?route.continue():route.abort())
     const page=await context.newPage()
@@ -42,10 +42,10 @@ try {
           if(width<601) {
             const next=page.locator('.project-next-work>button').first()
             assert.ok((await next.boundingBox()).y<850,'next task visible near top on mobile')
-            assert.equal(await page.locator('.project-secondary-actions').getAttribute('open'),null)
-            await page.locator('.project-secondary-actions>summary').click()
+            assert.equal(await page.getByRole('button',{name:'פעולות פרויקט'}).getAttribute('aria-expanded'),'false')
+            await page.getByRole('button',{name:'פעולות פרויקט'}).click()
             await page.getByRole('button',{name:'מחיקת פרויקט',exact:true}).waitFor()
-            await page.locator('.project-secondary-actions>summary').click()
+            await page.keyboard.press('Escape')
             await page.getByLabel('מעבר בפרויקט',{exact:true}).selectOption('files')
             await page.getByLabel('מעבר בפרויקט',{exact:true}).selectOption('summary')
           }

@@ -1,3 +1,4 @@
+import BoundedSelect from './BoundedSelect'
 import LinkedRecordSelect from './LinkedRecordSelect'
 import BusinessSelect from './BusinessSelect'
 import { jerusalemInstant, jerusalemDate, taskCalendarTime } from '../lib/taskTime'
@@ -183,22 +184,22 @@ export function CalendarPage({ orgId, workspace, setWorkspace, onProject, onTask
       </div>
       <div className="list-filter-panel calendar-filter-panel">
         <label className="list-filter-field filter-grow"><span>חיפוש</span><input value={calendarSearch} onChange={(e) => setCalendarSearch(e.target.value)} placeholder="אירוע, משימה, כתובת, מיקום או פרויקט" /></label>
-        <label className="list-filter-field"><span>פרויקט</span><select value={calendarProjectFilter} onChange={(e) => setCalendarProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option><option value="__none__">ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</select></label>
+        <label className="list-filter-field"><span>פרויקט</span><BoundedSelect aria-label="פרויקט" value={calendarProjectFilter} onChange={(e) => setCalendarProjectFilter(e.target.value)}><option value="הכל">כל הפרויקטים</option><option value="__none__">ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</BoundedSelect></label>
         <label className="list-filter-field"><span>סוג</span><select value={calendarItemFilter} onChange={(e) => setCalendarItemFilter(e.target.value as 'הכל' | 'אירועים' | 'משימות')}><option>הכל</option><option>אירועים</option><option>משימות</option></select></label>
         <label className="list-filter-field"><span>תאריכי משימות</span><select aria-label="תאריכי משימות ביומן" value={taskDateMode} onChange={event => setTaskDateMode(event.target.value as 'due' | 'all')}><option value="due">תאריך יעד</option><option value="all">התחלה, יעד ומעקב</option></select></label>
         <label className="list-filter-field"><span>מקור אירוע</span><select value={calendarSourceFilter} onChange={(e) => setCalendarSourceFilter(e.target.value as 'הכל' | 'Google' | 'מקומי')} disabled={calendarItemFilter === 'משימות'}><option>הכל</option><option>Google</option><option>מקומי</option></select></label>
         <button type="button" className="secondary compact-filter-clear" onClick={() => { setCalendarSearch(''); setCalendarProjectFilter('הכל'); setCalendarItemFilter('הכל'); setCalendarSourceFilter('הכל'); setTaskDateMode('all') }}>ניקוי סינון</button>
       </div>
       {error && <div className="error-banner">{error}</div>}
-      <div className="month-grid" role="grid" aria-label={`יומן ${monthLabel}`}>
-        {weekdayLabels.map((label) => <div className="month-weekday" role="columnheader" key={label}>{label}</div>)}
+      <div className="month-grid" role="group" aria-label={`יומן ${monthLabel}`}>
+        {weekdayLabels.map((label) => <div className="month-weekday" aria-hidden="true" key={label}>{label}</div>)}
         {days.map((day) => {
           const key = dateKey(day)
           const dueTasks = tasksFor(key)
           const dayEvents = [...eventsFor(key), ...dueTasks.map(task => ({ id: `task-date-${task.id}`, title: `${taskCalendarDates(task, taskDateMode).filter(item => item.date === key).map(item => item.label).join(' / ')}: ${task.title}${taskCalendarTime(task, key) ? ` · ${taskCalendarTime(task, key)}` : ''}` }))]
           const inMonth = day.getMonth() === month.getMonth()
           const classes = ['month-day', inMonth ? '' : 'outside', key === todayKey ? 'today' : '', key === selectedDate ? 'selected' : ''].filter(Boolean).join(' ')
-          return <button type="button" role="gridcell" aria-selected={key === selectedDate} className={classes} key={key} onClick={() => { setSelectedDate(key); document.querySelector('.selected-day-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+          return <button type="button" aria-pressed={key === selectedDate} aria-label={`${day.toLocaleDateString("he-IL-u-ca-gregory",{dateStyle:"full"})}, ${dayEvents.length} פריטים`} className={classes} key={key} onClick={() => { setSelectedDate(key); document.querySelector('.selected-day-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
             <span className="month-day-number">{day.getDate()}</span>
             <div className="month-day-items">{dayEvents.slice(0, 3).map((item) => <span key={item.id} title={item.title}>{item.title}</span>)}{dayEvents.length > 3 && <small>+{dayEvents.length - 3} נוספים — לחצו לפתיחת היום</small>}</div>
           </button>
@@ -360,8 +361,8 @@ export function FilesPage({ onManageFolders, onManageProfessions, workspace, set
   {projectId && <section className="project-folder-shortcuts"><h3>תיקיות הפרויקט לפי מקצוע</h3><p>פתחו את תיקיות המקצוע כדי לצפות בקבצים, להעלות מסמכים ולשתף תיקייה עם גורם חיצוני.</p><div className="toolbar">{workspace.categories.filter(category=>workspace.projects.find(project=>project.id===projectId)?.categoryIds?.includes(category.id)).map(category=><button type="button" className="secondary" key={category.id} onClick={() => onManageFolders ? onManageFolders(category.id) : setDriveOpen(true)}>{category.name}</button>)}<button type="button" className="primary" onClick={() => onManageFolders ? onManageFolders() : setDriveOpen(true)}>תיקיות הפרויקט ושיתוף חיצוני</button>{onManageProfessions && <button type="button" className="secondary" onClick={onManageProfessions}>שיוך מקצועות לפרויקט</button>}</div></section>}
   <div className="list-filter-panel file-filter-panel">
     <label className="list-filter-field filter-grow"><span>חיפוש</span><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="שם קובץ, פרויקט, כתובת או משימה" /></label>
-    {!projectId && <label className="list-filter-field"><span>פרויקט</span><select value={projectFilter} onChange={(e) => { setProjectFilter(e.target.value); setTaskFilter('הכל') }}><option value="הכל">כל הפרויקטים</option><option value="__none__">כללי, ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</select></label>}
-    <label className="list-filter-field"><span>משימה</span><select value={taskFilter} onChange={(e) => setTaskFilter(e.target.value)}><option value="הכל">כל המשימות</option><option value="__none__">ללא משימה</option>{filterTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</select></label>
+    {!projectId && <label className="list-filter-field"><span>פרויקט</span><BoundedSelect aria-label="פרויקט" value={projectFilter} onChange={(e) => { setProjectFilter(e.target.value); setTaskFilter('הכל') }}><option value="הכל">כל הפרויקטים</option><option value="__none__">כללי, ללא פרויקט</option>{workspace.projects.map((project) => <option key={project.id} value={project.id}>{project.name} — {project.address || 'כתובת חסרה'}</option>)}</BoundedSelect></label>}
+    <label className="list-filter-field"><span>משימה</span><BoundedSelect aria-label="משימה" value={taskFilter} onChange={(e) => setTaskFilter(e.target.value)}><option value="הכל">כל המשימות</option><option value="__none__">ללא משימה</option>{filterTasks.map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}</BoundedSelect></label>
 <label className="list-filter-field"><span>מקצוע</span><select aria-label="סינון קבצים לפי מקצוע" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">כל המקצועות</option>{workspace.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
     <label className="list-filter-field"><span>סוג קובץ</span><select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}><option>הכל</option><option>PDF</option><option>תמונות</option><option>מסמכים</option><option>גיליונות</option><option>אחר</option></select></label>
     <label className="list-filter-field"><span>הועלה מתאריך</span><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></label>
