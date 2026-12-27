@@ -1,3 +1,4 @@
+import {revealDesignControls,revealTaskActions,selectDesignTab} from './design-disclosures.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
@@ -12,7 +13,7 @@ async function scenario(name,run,route='tasks',width=1440,initial={}){
  await context.addInitScript(values=>{for(const [key,value] of Object.entries(values))localStorage.setItem(key,value)},initial)
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
  await context.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
- try{await page.goto(base+'/#app?page='+route);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error)});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/outstanding-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
+ try{await page.goto(base+'/#app?page='+route);await revealDesignControls(page);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error)});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/outstanding-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
 }
 const save=async page=>{await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor()}
 try{
@@ -56,7 +57,7 @@ try{
   await page.locator('.sidebar').getByRole('button',{name:/^משימות/}).click();await page.getByRole('button',{name:'משימה חדשה',exact:true}).waitFor()
   await page.locator('.sidebar').getByRole('button',{name:/^תיבת דואר נכנס/}).click();await page.locator('.mailbox-row').waitFor()
   assert.equal(await page.getByLabel('סינון לפי מצב קריאה').inputValue(),'unread');assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),count)
-  await page.reload();await page.locator('.mailbox-row').waitFor();assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),count)
+  await page.reload();await revealDesignControls(page);await page.locator('.mailbox-row').waitFor();assert.equal(await page.evaluate(()=>Number(localStorage.getItem('qa-inbox-requests'))),count)
   await page.evaluate(()=>localStorage.setItem('qa-inbox-error','1'));await page.getByRole('button',{name:'רענון',exact:true}).click();await page.getByText('תקלה זמנית בדואר',{exact:true}).waitFor();assert.equal(await page.locator('.mailbox-row').count(),1)
  },'inbox')
  await scenario('email task without project exposes both assignments and preserves original correspondence',async page=>{
@@ -70,9 +71,9 @@ try{
  },'inbox')
 
  await scenario('row assignment starts private and opens scheduling without queueing',async page=>{
-  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled row schedule');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
+  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled row schedule');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
   const id=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).tasks.find(t=>t.title==='Controlled row schedule').id)
-  await page.locator('[data-task-id="'+id+'"]').getByRole('button',{name:'הקצאה לאיש קשר',exact:true}).click()
+  await (await revealTaskActions(page.locator('[data-task-id="'+id+'"]'))).getByRole('button',{name:'הקצאה לאיש קשר',exact:true}).click()
   const row=page.getByRole('dialog',{name:/אחראי חיצוני.*Controlled row schedule/})
   await row.getByLabel('איש קשר להקצאת משימה',{exact:true}).selectOption('qa-client')
   const notify=row.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני',exact:true})
@@ -86,15 +87,15 @@ try{
   assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
  })
  await scenario('task retains a selectable original email after a separate delivery thread is linked',async page=>{
-  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled source task');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
+  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);await page.getByLabel('שם המשימה',{exact:true}).fill('Controlled source task');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page)
   const id=await page.evaluate(()=>{const key='rameng-qa-developer',w=JSON.parse(localStorage.getItem(key)),task=w.tasks.find(t=>t.title==='Controlled source task');task.sourceEmail={provider:'gmail',messageId:'qa-original-message',threadId:'qa-original',mailboxUserId:'qa-user'};localStorage.setItem(key,JSON.stringify(w));localStorage.setItem('qa-task-mail-links',JSON.stringify({[task.id]:{threadId:'qa-followup',to:'controlled@example.test'}}));localStorage.setItem('qa-distinct-threads','1');return task.id})
-  await page.reload();await page.locator(`[data-task-id="${id}"]`).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Controlled source task',exact:true});await dialog.getByRole('button',{name:'התכתבות במייל',exact:true}).click()
+  await page.reload();await revealDesignControls(page);await (await revealTaskActions(page.locator(`[data-task-id="${id}"]`))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Controlled source task',exact:true});await dialog.getByRole('button',{name:'התכתבות במייל',exact:true}).click()
   await dialog.getByRole('heading',{name:'Controlled follow-up thread',exact:true}).waitFor();await dialog.getByRole('button',{name:'המייל המקורי',exact:true}).click();await dialog.getByRole('heading',{name:'Controlled original thread',exact:true}).waitFor()
   await dialog.getByRole('button',{name:'התכתבות המשימה',exact:true}).click();await dialog.getByRole('heading',{name:'Controlled follow-up thread',exact:true}).waitFor()
   assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('rameng-qa-developer')).tasks.find(t=>t.id===id).sourceEmail.threadId,id),'qa-original')
  })
  await scenario('external selectors restrict project contacts and require resolving a changed project',async page=>{
-  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await page.getByLabel('שם המשימה',{exact:true}).fill('Seed');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page);await page.evaluate(()=>{const key='rameng-qa-developer',w=JSON.parse(localStorage.getItem(key));w.contacts.push({id:'unrelated',name:'Unrelated contact',email:'other@example.test',tags:[],status:'פעיל'});w.projects.push({id:'other-project',name:'Other project',clientIds:['unrelated'],status:'בתכנון',address:'QA'});localStorage.setItem(key,JSON.stringify(w))});await page.reload();await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();const form=page.getByRole('dialog',{name:'משימה חדשה',exact:true})
+  await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);await page.getByLabel('שם המשימה',{exact:true}).fill('Seed');await page.getByRole('button',{name:'יצירת משימה',exact:true}).click();await save(page);await page.evaluate(()=>{const key='rameng-qa-developer',w=JSON.parse(localStorage.getItem(key));w.contacts.push({id:'unrelated',name:'Unrelated contact',email:'other@example.test',tags:[],status:'פעיל'});w.projects.push({id:'other-project',name:'Other project',clientIds:['unrelated'],status:'בתכנון',address:'QA'});localStorage.setItem(key,JSON.stringify(w))});await page.reload();await revealDesignControls(page);await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);const form=page.getByRole('dialog',{name:'משימה חדשה',exact:true})
   const external=form.getByLabel('איש קשר חיצוני',{exact:true});await external.selectOption('unrelated');await form.getByLabel('פרויקט',{exact:true}).selectOption('qa-project')
   await form.getByLabel('שם המשימה',{exact:true}).fill('Resolve assignment');await form.getByRole('button',{name:'יצירת משימה',exact:true}).click();await form.getByRole('alert').waitFor();assert.equal(await form.isVisible(),true)
   await external.selectOption('qa-client');assert.equal(await external.locator('option[value="unrelated"]').count(),0);await form.getByRole('button',{name:'יצירת משימה',exact:true}).click();await form.waitFor({state:'hidden'})
@@ -106,7 +107,7 @@ try{
   await form.getByRole('button',{name:'הוספת משימה לתבנית',exact:true}).click();await form.getByLabel('שם משימה',{exact:true}).fill('Controlled template task')
   await form.getByRole('button',{name:'סיום',exact:true}).click();await save(page)
   const state=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer'))),template=state.checklistTemplates.find(item=>item.name==='QA template')
-  await page.goto(base+'/#app?page=projects&project=qa-project&tab=tasks');await page.getByLabel('החלת צ׳ק ליסט',{exact:true}).selectOption(template.id);await save(page)
+  await page.goto(base+'/#app?page=projects&project=qa-project&tab=tasks');await revealDesignControls(page);await page.getByLabel('החלת צ׳ק ליסט',{exact:true}).selectOption(template.id);await save(page)
   let data=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer'))),task=data.tasks.find(item=>item.title==='Controlled template task');assert.ok(task);assert.notEqual(task.id,template.items[0].id)
   await page.locator(`[data-task-id="${task.id}"]`).getByLabel('שם משימה',{exact:true}).fill('Edited project instance');await save(page)
   data=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')));assert.equal(data.checklistTemplates.find(item=>item.id===template.id).items[0].title,'Controlled template task')
@@ -122,7 +123,7 @@ try{
  },'projects&project=qa-project&tab=drive')
  for(const width of [390,768,1440])await scenario(`task resizing persists and RTL fits at ${width}px`,async page=>{
   const handle=page.getByRole('separator',{name:/שינוי רוחב עמודה/}).first();await handle.focus();const before=await handle.getAttribute('aria-valuenow');await handle.press('ArrowLeft');assert.notEqual(await handle.getAttribute('aria-valuenow'),before);await save(page)
-  const columns=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).taskColumns);await page.reload();await page.getByRole('separator',{name:/שינוי רוחב עמודה/}).first().waitFor();assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).taskColumns),columns)
+  const columns=await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).taskColumns);await page.reload();await revealDesignControls(page);await page.getByRole('separator',{name:/שינוי רוחב עמודה/}).first().waitFor();assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')).taskColumns),columns)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
  },'tasks',width)
 }finally{await browser.close();await server.close();await writeFile('artifacts/audit/outstanding-browser.json',JSON.stringify({at:new Date().toISOString(),results},null,2))}

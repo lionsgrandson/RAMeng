@@ -1,3 +1,4 @@
+import {revealDesignControls,revealTaskActions,selectDesignTab} from './design-disclosures.mjs'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {join,resolve} from 'node:path'
@@ -19,7 +20,7 @@ async function scenario(name,run,{route='projects&project=qa-project&tab=calenda
  await context.addInitScript(({workspace,items})=>{if(!localStorage.getItem('rameng-qa-developer'))localStorage.setItem('rameng-qa-developer',JSON.stringify(workspace));if(!localStorage.getItem('rameng-qa-viewer'))localStorage.setItem('rameng-qa-viewer',JSON.stringify(workspace));for(const [key,value] of Object.entries(items))if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(value))},{workspace:initial,items})
  const errors=[];page.on('pageerror',error=>errors.push(error.message))
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4184'?route.continue():route.abort())
- try{await page.goto(`http://127.0.0.1:4184/${query}#app?page=${route}`);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error),pageErrors:errors});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/project-communication-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
+ try{await page.goto(`http://127.0.0.1:4184/${query}#app?page=${route}`);await revealDesignControls(page);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log('PASS '+name)}catch(error){results.push({name,passed:false,error:String(error),pageErrors:errors});console.error('FAIL '+name+': '+error);await page.screenshot({path:`artifacts/audit/project-communication-failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
 }
 const saved=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')))
 async function save(page){await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor()}
@@ -49,7 +50,7 @@ try{
   await form.locator('[name=title]').fill('פגישה חדשה בפרויקט');await form.locator('[name=start]').fill(today+'T14:00');await form.getByRole('button',{name:'שמירת אירוע',exact:true}).click();await form.waitFor({state:'hidden'});await save(page)
   const state=await saved(page);assert.equal(state.events.length,1);assert.equal(state.events[0].projectId,'qa-project')
   const provider=await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-calendar-provider')));assert.equal(provider.length,1);assert.equal(provider[0].sourceProjectId,'qa-project');assert.equal(provider[0].localEventId,state.events[0].id)
-  await page.reload();await page.locator('.contact-calendar').getByText('פגישה חדשה בפרויקט',{exact:true}).waitFor()
+  await page.reload();await revealDesignControls(page);await page.locator('.contact-calendar').getByText('פגישה חדשה בפרויקט',{exact:true}).waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  },{width})
  await scenario('an existing private Google event can be linked and unlinked without sharing its contents or editing attendees',async page=>{
@@ -58,7 +59,7 @@ try{
   await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).selectOption('qa-project');await form.getByRole('button',{name:'שמירת שיוך',exact:true}).click();await form.waitFor({state:'hidden'})
   assert.equal((await saved(page)).events.length,0)
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-calendar-project-link')).projectId),'qa-project')
-  await page.reload();await row.getByRole('button',{name:'שיוך לפרויקט',exact:true}).click();form=page.getByRole('dialog',{name:'שיוך אירוע לפרויקט',exact:true});assert.equal(await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).inputValue(),'qa-project')
+  await page.reload();await revealDesignControls(page);await row.getByRole('button',{name:'שיוך לפרויקט',exact:true}).click();form=page.getByRole('dialog',{name:'שיוך אירוע לפרויקט',exact:true});assert.equal(await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).inputValue(),'qa-project')
   await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).selectOption('');await form.getByRole('button',{name:'שמירת שיוך',exact:true}).click();await form.waitFor({state:'hidden'})
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-calendar-project-link')).projectId),'')
  },{route:'calendar',items:{'qa-calendar-provider':[{id:'private',summary:'אירוע פרטי',start,editable:false,etag:'etag',participants:['other@example.test']}]}})
@@ -67,7 +68,7 @@ try{
   await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).selectOption('second-project');await form.getByRole('button',{name:'שמירת שיוך',exact:true}).click();await form.waitFor({state:'hidden'})
   assert.equal((await saved(page)).events[0].projectId,'second-project')
   assert.equal(await page.evaluate(()=>localStorage.getItem('qa-calendar-project-link')),null)
-  await page.goto('http://127.0.0.1:4184/#app?page=projects&project=second-project&tab=calendar');await page.locator('.contact-calendar').getByText('אירוע מקומי',{exact:true}).waitFor()
+  await page.goto('http://127.0.0.1:4184/#app?page=projects&project=second-project&tab=calendar');await revealDesignControls(page);await page.locator('.contact-calendar').getByText('אירוע מקומי',{exact:true}).waitFor()
  },{route:'calendar',setup:workspace=>{workspace.events=[{id:'local',projectId:'qa-project',title:'אירוע מקומי',start}]},items:{'qa-calendar-provider':[{id:'google-local',localEventId:'local',sourceOrgId:'qa',sourceProjectId:'qa-project',summary:'אירוע מקומי',start,editable:true,etag:'etag'}]}})
  await scenario('linking a Google event preserves an unrelated CRM event with the same title and time',async page=>{
   const rows=page.locator('.selected-day-item').filter({has:page.getByText('פגישה באותה שעה',{exact:true})})
@@ -75,7 +76,7 @@ try{
   await form.getByRole('combobox',{name:'פרויקט לאירוע',exact:true}).selectOption('second-project');await form.getByRole('button',{name:'שמירת שיוך',exact:true}).click();await form.waitFor({state:'hidden'})
   await page.waitForFunction(()=>document.querySelectorAll('.selected-day-item').length===2)
   assert.equal((await saved(page)).events[0].projectId,'qa-project')
-  await page.reload();await page.locator('.topbar').waitFor();await page.waitForFunction(()=>document.querySelectorAll('.selected-day-item').length===2)
+  await page.reload();await revealDesignControls(page);await page.locator('.topbar').waitFor();await page.waitForFunction(()=>document.querySelectorAll('.selected-day-item').length===2)
   assert.equal(await rows.count(),2);assert.equal((await saved(page)).events[0].id,'local')
  },{route:'calendar',setup:workspace=>{workspace.events=[{id:'local',projectId:'qa-project',title:'פגישה באותה שעה',start}]},items:{'qa-calendar-provider':[{id:'private-coincident',summary:'פגישה באותה שעה',start,editable:false}]}})
  await scenario('a Google creation failure preserves the new project event and explains which save failed',async page=>{

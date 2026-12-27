@@ -1,3 +1,4 @@
+import {revealDesignControls,revealTaskActions,selectDesignTab} from './design-disclosures.mjs'
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 import { createRequire } from 'node:module'
@@ -16,7 +17,7 @@ async function scenario(name,run,route='inbox',viewport={width:1440,height:900})
   const context=await browser.newContext({viewport});const page=await context.newPage();page.setDefaultTimeout(12000);page.setDefaultNavigationTimeout(60000);const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
-  try{await page.goto(`${base}/#app?page=${route}`);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log(`PASS ${name}`)}catch(error){results.push({name,passed:false,error:String(error),pageErrors:errors});console.error(`FAIL ${name}: ${error}`);await page.screenshot({path:`artifacts/feedback/failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
+  try{await page.goto(`${base}/#app?page=${route}`);await revealDesignControls(page);await page.locator('.topbar').waitFor();await run(page);assert.deepEqual(errors,[]);results.push({name,passed:true});console.log(`PASS ${name}`)}catch(error){results.push({name,passed:false,error:String(error),pageErrors:errors});console.error(`FAIL ${name}: ${error}`);await page.screenshot({path:`artifacts/feedback/failure-${results.length}.png`,fullPage:true})}finally{await context.close()}
 }
 const savedWorkspace=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('rameng-qa-developer')||'{}'))
 async function save(page){await page.locator('.workspace-save-button').first().click();await page.locator('.save-indicator.saved').waitFor();await page.waitForFunction(()=>!!localStorage.getItem('rameng-qa-developer'))}
@@ -48,13 +49,13 @@ try{
     await dialog.getByLabel('מקצוע',{exact:true}).selectOption({label:'+ הוספת פריט חדש'});await page.getByRole('dialog',{name:'הוספת מקצוע',exact:true}).locator('input').first().fill('אקוסטיקה');await page.getByRole('dialog',{name:'הוספת מקצוע',exact:true}).getByRole('button',{name:'הוספה ובחירה',exact:true}).click()
     await dialog.getByLabel('איש קשר חיצוני',{exact:true}).selectOption('qa-client');await dialog.getByLabel('תאריך יעד',{exact:true}).fill('2026-12-01');await dialog.getByLabel('שעת יעד',{exact:true}).fill('14:30');await dialog.getByRole('button',{name:'אישור ויצירת משימה',exact:true}).click();await save(page)
     const workspace=await savedWorkspace(page);const task=workspace.tasks.find(task=>task.sourceEmail);assert.equal(task.externalContactId,'qa-client');assert.equal(task.dueAt,'2026-12-01T12:30:00.000Z');assert.equal(task.sourceEmail.messageId,'qa-mail');assert.equal(task.sourceEmail.threadId,'qa-incoming-thread');assert.ok(task.professionId);assert.equal(await page.evaluate(()=>localStorage.getItem('qa-last-sent-mail')),null)
-    await page.goto(`${base}/#app?page=tasks`);const row=page.locator(`[data-task-id="${task.id}"]`);await row.getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();await page.getByRole('button',{name:'התכתבות במייל',exact:true}).click();await page.locator('.task-conversation .email-message').waitFor();await page.getByRole('button',{name:'השב לכולם',exact:true}).click();await page.locator('.task-conversation .mail-compose').waitFor()
+    await page.goto(`${base}/#app?page=tasks`);await revealDesignControls(page);const row=page.locator(`[data-task-id="${task.id}"]`);await (await revealTaskActions(row)).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();await page.getByRole('button',{name:'התכתבות במייל',exact:true}).click();await page.locator('.task-conversation .email-message').waitFor();await page.getByRole('button',{name:'השב לכולם',exact:true}).click();await page.locator('.task-conversation .mail-compose').waitFor()
     await page.screenshot({path:'artifacts/feedback/task-conversation.png',fullPage:false})
   })
   await scenario('scheduled task mail can be reviewed, persisted, rescheduled and cancelled separately from association',async page=>{
-    await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog');await dialog.getByLabel('איש קשר חיצוני',{exact:true}).selectOption('qa-client')
+    await (await revealTaskActions(page.locator('[data-task-id="qa-task"]'))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();const dialog=page.getByRole('dialog');await dialog.getByLabel('איש קשר חיצוני',{exact:true}).selectOption('qa-client')
     // Close and save in the normal toolbar, then reopen the details.
-    await dialog.getByRole('button',{name:'סגירה',exact:true}).click();await save(page);await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
+    await dialog.getByRole('button',{name:'סגירה',exact:true}).click();await save(page);await (await revealTaskActions(page.locator('[data-task-id="qa-task"]'))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
     await dialog.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני',exact:true}).check();await dialog.getByLabel('מועד שליחת הודעה',{exact:true}).selectOption('scheduled');await dialog.getByLabel('תאריך שליחה',{exact:true}).fill('2027-01-02');await dialog.getByLabel('שעת שליחה',{exact:true}).fill('10:00');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-deliveries')),null)
     await dialog.getByRole('button',{name:'אישור תזמון שליחה',exact:true}).click();await dialog.locator('.delivery-row').waitFor();assert.equal((await page.evaluate(()=>JSON.parse(localStorage.getItem('qa-deliveries'))))[0].scheduled_at,'2027-01-02T08:00:00.000Z')
     await dialog.getByLabel('תאריך חדש',{exact:true}).fill('2027-01-03');await dialog.getByRole('button',{name:'עדכון מועד שליחה',exact:true}).click();await page.waitForFunction(()=>JSON.parse(localStorage.getItem('qa-deliveries'))[0].scheduled_at.startsWith('2027-01-03'))
@@ -64,21 +65,21 @@ try{
     await page.getByRole('button',{name:'מייל חדש',exact:true}).click();const editor=page.getByRole('textbox',{name:'תוכן ההודעה',exact:true});await editor.fill('טיוטה שצריך לשמור')
     await page.getByLabel('פרויקט לשיוך מייל',{exact:true}).selectOption({label:'+ הוספת פריט חדש'});await page.getByRole('dialog',{name:'הוספת פרויקט',exact:true}).locator('input').first().fill('פרויקט מתוך המייל');await page.getByRole('dialog',{name:'הוספת פרויקט',exact:true}).locator('[name=address]').fill('כתובת בדיקה');await page.getByRole('button',{name:'הוספה ובחירה',exact:true}).click();await page.getByRole('dialog',{name:'הוספת פרויקט',exact:true}).waitFor({state:'hidden'})
     assert.equal(await editor.innerText(),'טיוטה שצריך לשמור');const selected=await page.getByLabel('פרויקט לשיוך מייל',{exact:true}).inputValue();assert.ok(selected);await save(page);assert.ok((await savedWorkspace(page)).projects.some(project=>project.id===selected))
-    await page.goto(`${base}/#app?page=clients&client=qa-client`);await page.getByRole('tab',{name:'משימות',exact:true}).click();await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();const dialog=page.getByRole('dialog');await dialog.locator('[name=projectId]').selectOption('qa-project');await dialog.locator('[name=title]').fill('משימה מתוך לקוח');await dialog.getByLabel('איש קשר חיצוני — שיוך פנימי',{exact:true}).selectOption({label:'+ הוספת פריט חדש'});await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).locator('input').first().fill('יועץ מתוך משימה');await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).locator('[name=email]').fill('consultant@example.test');await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).getByRole('button',{name:'הוספה ובחירה',exact:true}).click();await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).waitFor({state:'hidden'});await dialog.locator('[name=dueDate]').fill('2026-12-02');await dialog.locator('[name=dueTime]').fill('13:15');await dialog.getByRole('button',{name:'שמירה',exact:true}).click();await save(page)
+    await page.goto(`${base}/#app?page=clients&client=qa-client`);await revealDesignControls(page);await selectDesignTab(page,'משימות');await page.getByRole('button',{name:'משימה חדשה',exact:true}).click();await revealDesignControls(page);const dialog=page.getByRole('dialog');await dialog.locator('[name=projectId]').selectOption('qa-project');await dialog.locator('[name=title]').fill('משימה מתוך לקוח');await dialog.getByLabel('איש קשר חיצוני — שיוך פנימי',{exact:true}).selectOption({label:'+ הוספת פריט חדש'});await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).locator('input').first().fill('יועץ מתוך משימה');await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).locator('[name=email]').fill('consultant@example.test');await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).getByRole('button',{name:'הוספה ובחירה',exact:true}).click();await page.getByRole('dialog',{name:'הוספת איש קשר',exact:true}).waitFor({state:'hidden'});await dialog.locator('[name=dueDate]').fill('2026-12-02');await dialog.locator('[name=dueTime]').fill('13:15');await dialog.getByRole('button',{name:'שמירה',exact:true}).click();await save(page)
     const workspace=await savedWorkspace(page),task=workspace.tasks.find(task=>task.title==='משימה מתוך לקוח');assert.ok(workspace.contacts.some(contact=>contact.id===task.externalContactId&&contact.email==='consultant@example.test'));assert.equal(task.dueAt,'2026-12-02T11:15:00.000Z');assert.equal(await page.evaluate(()=>localStorage.getItem('qa-last-sent-mail')),null)
     // Supply an active internal member in this disposable fixture before assigning.
-    await page.evaluate(()=>{const workspace=JSON.parse(localStorage.getItem('rameng-qa-developer'));workspace.team=[{id:'qa-user',name:'בודק QA',email:'qa@example.test',role:'developer',active:true}];localStorage.setItem('rameng-qa-developer',JSON.stringify(workspace))});await page.goto(`${base}/#app?page=tasks`);await page.reload();await page.locator(`[data-task-id="${task.id}"]`).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();await page.getByRole('dialog').getByRole('combobox',{name:/^אחראי פנימי/}).selectOption('qa-user');await page.getByRole('dialog').getByRole('button',{name:'סגירה',exact:true}).click();await save(page);assert.equal(await page.evaluate(()=>localStorage.getItem('qa-legacy-notification-called')),null)
+    await page.evaluate(()=>{const workspace=JSON.parse(localStorage.getItem('rameng-qa-developer'));workspace.team=[{id:'qa-user',name:'בודק QA',email:'qa@example.test',role:'developer',active:true}];localStorage.setItem('rameng-qa-developer',JSON.stringify(workspace))});await page.goto(`${base}/#app?page=tasks`);await revealDesignControls(page);await page.reload();await revealDesignControls(page);await (await revealTaskActions(page.locator(`[data-task-id="${task.id}"]`))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click();await page.getByRole('dialog').getByRole('combobox',{name:/^אחראי פנימי/}).selectOption('qa-user');await page.getByRole('dialog').getByRole('button',{name:'סגירה',exact:true}).click();await save(page);assert.equal(await page.evaluate(()=>localStorage.getItem('qa-legacy-notification-called')),null)
   })
   await scenario('direct task route opens the task details and survives reload',async page=>{
     await page.getByRole('dialog').waitFor()
     await page.getByRole('dialog').getByRole('button',{name:'פרטים ושליחה',exact:true}).waitFor()
-    await page.reload()
+    await page.reload();await revealDesignControls(page)
     await page.getByRole('dialog').getByRole('button',{name:'פרטים ושליחה',exact:true}).waitFor()
     await page.getByRole('dialog').getByRole('button',{name:'סגירה',exact:true}).click()
     await page.getByRole('dialog').waitFor({state:'hidden'})
   },'tasks&task=qa-task')
   await scenario('task email fields append to manual content without duplicates',async page=>{
-    await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
+    await (await revealTaskActions(page.locator('[data-task-id="qa-task"]'))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
     const dialog=page.getByRole('dialog')
     await dialog.getByLabel('איש קשר חיצוני',{exact:true}).selectOption('qa-client')
     await dialog.getByRole('checkbox',{name:'שליחת הודעה לאחראי החיצוני',exact:true}).check()
@@ -102,7 +103,7 @@ try{
   },'tasks')
   await scenario('task-email defaults persist and prefill only a fresh editable draft',async page=>{
     const openCompose=async()=>{
-      await page.locator('[data-task-id="qa-task"]').getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
+      await (await revealTaskActions(page.locator('[data-task-id="qa-task"]'))).getByRole('button',{name:'פרטי משימה ומייל',exact:true}).click()
       const d=page.getByRole('dialog')
       await d.getByRole('button',{name:'התכתבות במייל',exact:true}).click()
       await d.getByRole('button',{name:'מייל המשך חדש',exact:true}).click()
@@ -120,13 +121,13 @@ try{
     await form.getByText('ברירת המחדל נשמרה',{exact:true}).waitFor()
     assert.equal(await editor.innerText(),'Manual text stays here')
     await page.waitForFunction(()=>Object.keys(localStorage).some(key=>key.startsWith('qa-draft:') && localStorage.getItem(key)?.includes('Manual text stays here')))
-    await page.reload()
+    await page.reload();await revealDesignControls(page)
     ;({form,editor}=await openCompose())
     assert.equal(await editor.innerText(),'Manual text stays here')
     page.once('dialog',dialog=>dialog.accept())
     await form.getByRole('button',{name:'מחיקת טיוטה',exact:true}).click()
     await form.waitFor({state:'hidden'})
-    await page.reload()
+    await page.reload();await revealDesignControls(page)
     ;({form,editor}=await openCompose())
     assert.match(await editor.innerText(),/שם המשימה:/)
     assert.doesNotMatch(await editor.innerText(),/Manual text stays here/)

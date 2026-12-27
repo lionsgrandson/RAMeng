@@ -80,7 +80,7 @@ export default function ClientMultiPicker({ contacts, selectedIds, defaultSelect
     {selectedContacts.length > 0 && <div className="client-picker-selected" aria-label={`${label} שנבחרו`}>{selectedContacts.map((contact) => <span className="selected-contact-chip" key={contact.id}><button type="button" onClick={() => onContact ? onContact(contact.id) : toggle(contact.id)}><UserRound /><bdi>{contact.name}</bdi></button><button type="button" aria-label={`הסרת ${contact.name} מהבחירה`} onClick={() => toggle(contact.id)}><X /></button></span>)}</div>}
     <div className="client-picker-list">{filtered.map((contact) => {
       const active = selected.has(contact.id)
-      return <label key={contact.id} className={active ? 'client-picker-option selected' : 'client-picker-option'}>
+      return <label key={contact.id} className={`client-picker-option ${active ? "selected" : ""} ${onContact ? "has-card-action" : ""}`}>
         <input type="checkbox" checked={active} onChange={() => toggle(contact.id)} />
         <span className="client-picker-avatar">{contact.name.slice(0, 2)}</span>
         <span className="client-picker-copy"><strong>{contact.name}</strong><small>{contact.company || contact.email || contact.phone || 'ללא פרטים נוספים'}</small></span>

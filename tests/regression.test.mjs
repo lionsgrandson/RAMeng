@@ -933,6 +933,14 @@ test('reading an attachment-only email does not render binary data as the messag
   assert.equal(response.status, 200); assert.equal((await response.json()).messages[0].body, '')
 })
 
+// The production email policy must retain ordinary rich content while removing SVG animation and unsafe URLs.
+test('mail HTML blocks SVG and animation attributes while retaining safe formatted links', () => {
+  const {html}=mailContent('<p><strong>Safe text</strong> <a href="https://example.test">link</a></p><svg><animate attributeName="xlink:href:x" values="javascript:QA"/></svg><a href="javascript:QA">unsafe</a>')
+  assert.match(html, /<strong>Safe text<\/strong>/)
+  assert.match(html, /href="https:\/\/example\.test"/)
+  assert.doesNotMatch(html, /<svg|<animate|attributeName|xlink:href|javascript:/i)
+})
+
 test('Gmail rich messages include plain fallback, sanitized HTML and CID inline images', async (t) => {
   let raw = ''
   const { privateEnv } = googleFixture(t, async (_url, init) => { raw = Buffer.from(JSON.parse(init.body).raw, 'base64url').toString('utf8'); return Response.json({ id: 'sent', threadId: 'thread' }) })

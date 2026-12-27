@@ -4,7 +4,7 @@ const params = new URLSearchParams(location.search)
 const role = params.get('qaRole') || 'developer'
 const taskCount = params.has('qaTasks') ? Math.min(500, Math.max(0, Number(params.get('qaTasks')) || 0)) : null
 const contactCount = params.has('qaContacts') ? Math.min(500, Math.max(0, Number(params.get('qaContacts')) || 0)) : null
-const key = `rameng-qa-${role}${taskCount === null ? '' : `-tasks-${taskCount}`}${contactCount === null ? '' : `-contacts-${contactCount}`}`
+const key = `rameng-qa-${role}${taskCount === null ? '' : `-tasks-${taskCount}`}${contactCount === null ? '' : `-contacts-${contactCount}`}${params.has('qaDesign') ? '-design' : ''}`
 const versionKey = `${key}-version`
 let authListener: ((event: string, session: unknown) => void) | undefined
 let failedSave = false
@@ -40,6 +40,12 @@ export async function loadOrganizationWorkspace() {
   if (!cached && taskCount !== null) workspace.tasks = Array.from({ length: taskCount }, (_, index) => ({ id: `qa-stress-${index}`, title: `משימת בדיקה ${index + 1} — Hebrew / English`, projectId: 'qa-project', status: index % 5 === 0 ? 'בוצע' : 'טרם התחיל', priority: 'רגילה', order: index + 1, createdAt: '2026-10-04T09:00:00Z', ...(index % 5 === 0 ? { completedAt: '2026-10-05T09:00:00Z' } : {}) }))
   if (!cached && !workspace.files.length) workspace.files = [{ id: 'qa-file', projectId: 'qa-project', name: 'QA-attachment.txt', url: 'data:text/plain;base64,UkFNIENSTSBkaXNwb3NhYmxlIGF0dGFjaG1lbnQ=', type: 'text/plain', size: 29, version: 1, uploadedAt: '2026-10-05T09:00:00Z' }]
   if (!cached && !workspace.reports.length) workspace.reports = [{ id: 'qa-report', projectId: 'qa-project', title: 'דוח בדיקה', siteAddress: 'רחוב בדיקה 10, ירושלים', inspectionDate: '2026-10-04', updatedAt: '2026-10-04T09:00:00Z', inspector: 'בודק QA', layout: 'table', sections: [{ id: 'qa-section', title: 'בנייה', items: [{ id: 'qa-item', description: 'סעיף בדיקה', status: 'פתוח', treatment: '', photos: [] }] }] }]
+  if (!cached && params.has('qaDesign')) {
+    const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0,10)
+    workspace.projects = Array.from({length:30},(_,i) => ({id:i === 0 ? 'qa-project' : `design-project-${i}`,name:['מגדלי הכרמל','בית הדר','שדרות האור','מרכז העמק'][i%4]+` · ${i+1}`,address:`רחוב הבנאים ${i+1}, חיפה`,clientIds:['qa-client'],status:i%4===0?'בתכנון':'בביצוע',progress:0,targetDate:day(i+7),createdAt:new Date().toISOString()}))
+    workspace.tasks = Array.from({length:120},(_,i) => ({id:`design-task-${i}`,projectId:workspace.projects[i%30].id,title:['בדיקת תכנית קונסטרוקציה','אישור חשבון קבלן','מעקב השלמת איטום','תיאום יועצים לפגישה'][i%4],status:i%7===0?'בוצע':i%3===0?'דורש מעקב':'טרם התחיל',priority:i%6===0?'דחופה':'רגילה',dueDate:i%9===0?undefined:day(i%10-4),followUpDate:i%3===0?day(-1):undefined,custom:{},order:i,createdAt:new Date().toISOString()}))
+    workspace.events = Array.from({length:5},(_,i) => ({id:`design-event-${i}`,projectId:workspace.projects[i].id,title:['ישיבת תיאום יועצים','ביקור פיקוח באתר'][i%2],start:new Date(Date.now()+(i+1)*3600000).toISOString()}))
+  }
   if (role === 'external') {
     if (!cached) workspace.tasks = [{ id: 'qa-assigned', title: 'משימה חיצונית לבדיקה', projectId: 'qa-project', assigneeId: 'qa-external', status: 'בטיפול', priority: 'רגילה', custom: {}, order: 1, createdAt: '2026-10-12T09:00:00Z' }]
     workspace.tasks = workspace.tasks.filter(task => task.assigneeId === 'qa-external')
